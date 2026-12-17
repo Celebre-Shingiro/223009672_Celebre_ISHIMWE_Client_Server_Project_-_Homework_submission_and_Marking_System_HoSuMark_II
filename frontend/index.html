@@ -1,0 +1,226 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#101d35">
+    <title>HoSumark | Sign In</title>
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+    <main class="page-container">
+
+        <section class="login-layout">
+
+            <div class="brand-panel">
+                <div class="brand">
+                    <div class="brand-mark">H</div>
+                    <span>HoSumark</span>
+                </div>
+
+                <div class="brand-content">
+                    <span class="eyebrow">ACADEMIC MANAGEMENT PLATFORM</span>
+                    <h1>Learning, submitting and marking made simpler.</h1>
+                    <p>
+                        A central platform connecting students, lecturers
+                        and administrators through a smarter academic workflow.
+                    </p>
+                </div>
+
+                <div class="brand-footer">
+                    <span>Homework Submission &amp; Marking System</span>
+                    <span>© 2026 HoSumark</span>
+                </div>
+            </div>
+
+            <div class="form-panel">
+
+                <div class="mobile-brand brand">
+                    <div class="brand-mark">H</div>
+                    <span>HoSumark</span>
+                </div>
+
+                <!-- LOGIN FORM -->
+                <section id="loginSection" class="form-section">
+
+                    <div class="form-heading">
+                        <span class="eyebrow">WELCOME BACK</span>
+                        <h2>Sign in to your account</h2>
+                        <p>Enter your account details to continue.</p>
+                    </div>
+
+                    <form id="loginForm">
+
+                        <div class="form-group">
+                            <label for="username">Username</label>
+                            <input
+                                type="text"
+                                id="username"
+                                name="username"
+                                placeholder="Enter your username"
+                                autocomplete="username"
+                                required
+                            >
+                        </div>
+
+                        <div class="form-group">
+                            <label for="password">Password</label>
+
+                            <div class="password-wrapper">
+                                <input
+                                    type="password"
+                                    id="password"
+                                    name="password"
+                                    placeholder="Enter your password"
+                                    autocomplete="current-password"
+                                    required
+                                >
+
+                                <button
+                                    type="button"
+                                    class="password-toggle"
+                                    id="togglePassword"
+                                >
+                                    Show
+                                </button>
+                            </div>
+                        </div>
+
+                        <button
+                            type="submit"
+                            class="primary-button"
+                            id="loginButton"
+                        >
+                            Sign In
+                        </button>
+
+                    </form>
+
+                    <p class="security-note">
+                        Your account is managed by your institution.
+                        Contact your administrator if you need assistance.
+                    </p>
+
+                </section>
+
+                <!-- FIRST LOGIN PASSWORD CHANGE -->
+                <section id="passwordSection" class="form-section hidden">
+
+                    <div class="form-heading">
+                        <span class="eyebrow">ACCOUNT SECURITY</span>
+                        <h2>Create a new password</h2>
+                        <p>
+                            Before continuing, you must change your
+                            temporary password.
+                        </p>
+                    </div>
+
+                    <form id="passwordForm">
+
+                        <div class="form-group">
+                            <label for="newPassword">New password</label>
+                            <input
+                                type="password"
+                                id="newPassword"
+                                placeholder="Enter your new password"
+                                autocomplete="new-password"
+                                minlength="8"
+                                required
+                            >
+                        </div>
+
+                        <div class="form-group">
+                            <label for="confirmPassword">Confirm new password</label>
+                            <input
+                                type="password"
+                                id="confirmPassword"
+                                placeholder="Confirm your new password"
+                                autocomplete="new-password"
+                                minlength="8"
+                                required
+                            >
+                        </div>
+
+                        <button
+                            type="submit"
+                            class="primary-button"
+                            id="changePasswordButton"
+                        >
+                            Update Password
+                        </button>
+
+                    </form>
+
+                    <p class="security-note">
+                        Choose a strong password that you have not used before.
+                    </p>
+
+                </section>
+
+                <!-- SUCCESS / TEMPORARY WELCOME SCREEN -->
+                <section id="welcomeSection" class="form-section hidden">
+
+                    <div class="success-indicator">
+                        <span></span>
+                    </div>
+
+                    <div class="form-heading">
+                        <span class="eyebrow">AUTHENTICATION COMPLETE</span>
+                        <h2 id="welcomeTitle">Welcome to HoSumark</h2>
+                        <p id="welcomeMessage">
+                            You have successfully signed in.
+                        </p>
+                    </div>
+
+                    <div class="account-summary">
+                        <span>ACCOUNT</span>
+                        <strong id="welcomeUsername"></strong>
+
+                        <span>ROLE</span>
+                        <strong id="welcomeRole"></strong>
+                    </div>
+
+                    <p class="security-note">
+                        Your account is authenticated.
+                        Your role-specific dashboard will be available here.
+                    </p>
+
+                </section>
+
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- NOTIFICATION POPUP -->
+    <div
+        id="toast"
+        class="toast"
+        role="status"
+        aria-live="polite"
+    >
+        <div class="toast-indicator"></div>
+
+        <div class="toast-content">
+            <strong id="toastTitle"></strong>
+            <p id="toastMessage"></p>
+        </div>
+
+        <button
+            type="button"
+            id="closeToast"
+            class="toast-close"
+            aria-label="Close notification"
+        >
+            ×
+        </button>
+    </div>
+
+    <script src="js/app.js"></script>
+
+</body>
+</html>

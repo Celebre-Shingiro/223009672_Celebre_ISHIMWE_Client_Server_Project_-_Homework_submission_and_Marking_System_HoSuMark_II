@@ -1,0 +1,627 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#14243d">
+    <title>HoSumark | Administrator Dashboard</title>
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+
+<body>
+
+<div class="admin-layout">
+
+    <!-- SIDEBAR -->
+    <aside class="sidebar" id="sidebar">
+
+        <div class="brand">
+            <div class="brand-logo">H</div>
+            <div>
+                <h2>HoSumark</h2>
+                <span>Administration</span>
+            </div>
+        </div>
+
+        <div class="sidebar-label">MAIN MENU</div>
+
+        <nav class="sidebar-nav">
+
+            <button class="nav-item active" data-section="overview">
+                <span class="nav-icon">OV</span>
+                <span>Overview</span>
+            </button>
+
+            <div class="sidebar-label">USER MANAGEMENT</div>
+
+            <button class="nav-item" data-section="students">
+                <span class="nav-icon">ST</span>
+                <span>Students</span>
+            </button>
+
+            <button class="nav-item" data-section="lecturers">
+                <span class="nav-icon">LE</span>
+                <span>Lecturers</span>
+            </button>
+
+            <div class="sidebar-label">ACADEMIC MANAGEMENT</div>
+
+            <button class="nav-item" data-section="departments">
+                <span class="nav-icon">DP</span>
+                <span>Departments</span>
+            </button>
+
+            <button class="nav-item" data-section="programmes">
+                <span class="nav-icon">PR</span>
+                <span>Programmes</span>
+            </button>
+
+            <button class="nav-item" data-section="courses">
+                <span class="nav-icon">CR</span>
+                <span>Courses</span>
+            </button>
+
+            <button class="nav-item" data-section="enrolments">
+                <span class="nav-icon">EN</span>
+                <span>Course Enrolments</span>
+            </button>
+
+            <button class="nav-item" data-section="academic-years">
+                <span class="nav-icon">AY</span>
+                <span>Academic Years</span>
+            </button>
+
+        </nav>
+
+        <div class="sidebar-bottom">
+            <div class="admin-profile">
+                <div class="profile-avatar">AD</div>
+                <div class="profile-info">
+                    <strong id="sidebarUsername">Administrator</strong>
+                    <span>System Administrator</span>
+                </div>
+            </div>
+
+            <button class="logout-button" id="logoutButton">
+                <span>LO</span>
+                Sign Out
+            </button>
+        </div>
+
+    </aside>
+
+
+    <!-- MAIN AREA -->
+    <main class="main-content">
+
+        <!-- TOP BAR -->
+        <header class="topbar">
+
+            <div class="topbar-left">
+                <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+
+                <div>
+                    <h1 id="pageTitle">Overview</h1>
+                    <p id="pageSubtitle">Welcome to your administration workspace.</p>
+                </div>
+            </div>
+
+            <div class="topbar-right">
+                <div class="date-display" id="currentDate"></div>
+
+                <div class="topbar-user">
+                    <div class="profile-avatar">AD</div>
+                    <div>
+                        <strong id="topbarUsername">Administrator</strong>
+                        <span>Administrator</span>
+                    </div>
+                </div>
+            </div>
+
+        </header>
+
+
+        <!-- PAGE CONTENT -->
+        <div class="page-content">
+
+
+            <!-- OVERVIEW SECTION -->
+            <section class="content-section active" id="overviewSection">
+
+                <div class="welcome-banner">
+                    <div>
+                        <span class="eyebrow">ADMINISTRATOR WORKSPACE</span>
+                        <h2>Welcome back, <span id="welcomeUsername">Administrator</span></h2>
+                        <p>Manage your academic community and keep HoSumark running smoothly.</p>
+                    </div>
+                    <div class="welcome-decoration">H</div>
+                </div>
+
+
+                <div class="section-heading">
+                    <div>
+                        <h2>System Overview</h2>
+                        <p>A summary of your academic records.</p>
+                    </div>
+                </div>
+
+
+                <div class="stats-grid">
+
+                    <article class="stat-card">
+                        <div class="stat-icon students-icon">ST</div>
+                        <div>
+                            <p>Total Students</p>
+                            <h3 id="totalStudents">—</h3>
+                            <span>Registered student accounts</span>
+                        </div>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-icon lecturers-icon">LE</div>
+                        <div>
+                            <p>Total Lecturers</p>
+                            <h3 id="totalLecturers">—</h3>
+                            <span>Registered lecturer accounts</span>
+                        </div>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-icon courses-icon">CR</div>
+                        <div>
+                            <p>Total Courses</p>
+                            <h3 id="totalCourses">—</h3>
+                            <span>Academic courses</span>
+                        </div>
+                    </article>
+
+                    <article class="stat-card">
+                        <div class="stat-icon programmes-icon">PR</div>
+                        <div>
+                            <p>Total Programmes</p>
+                            <h3 id="totalProgrammes">—</h3>
+                            <span>Registered programmes</span>
+                        </div>
+                    </article>
+
+                </div>
+
+
+                <div class="overview-grid">
+
+                    <div class="panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Quick Actions</h3>
+                                <p>Frequently used administrative operations.</p>
+                            </div>
+                        </div>
+
+                        <div class="quick-actions">
+
+                            <button class="quick-action" data-section="students">
+                                <span class="quick-action-icon">ST</span>
+                                <span>
+                                    <strong>Register Student</strong>
+                                    <small>Create a student account</small>
+                                </span>
+                            </button>
+
+                            <button class="quick-action" data-section="lecturers">
+                                <span class="quick-action-icon">LE</span>
+                                <span>
+                                    <strong>Register Lecturer</strong>
+                                    <small>Create a lecturer account</small>
+                                </span>
+                            </button>
+
+                            <button class="quick-action" data-section="courses">
+                                <span class="quick-action-icon">CR</span>
+                                <span>
+                                    <strong>Add Course</strong>
+                                    <small>Register an academic course</small>
+                                </span>
+                            </button>
+
+                            <button class="quick-action" data-section="enrolments">
+                                <span class="quick-action-icon">EN</span>
+                                <span>
+                                    <strong>Enrol Student</strong>
+                                    <small>Assign a student to a course</small>
+                                </span>
+                            </button>
+
+                        </div>
+                    </div>
+
+
+                    <div class="panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Academic Management</h3>
+                                <p>Manage your institution's academic structure.</p>
+                            </div>
+                        </div>
+
+                        <div class="management-links">
+                            <button data-section="departments">
+                                Departments
+                                <span>Manage departments</span>
+                            </button>
+
+                            <button data-section="programmes">
+                                Programmes
+                                <span>Manage academic programmes</span>
+                            </button>
+
+                            <button data-section="academic-years">
+                                Academic Years
+                                <span>Manage academic sessions</span>
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+
+            </section>
+
+
+            <!-- STUDENTS SECTION -->
+            <section class="content-section" id="studentsSection">
+                <div class="section-heading">
+                    <div>
+                        <h2>Student Management</h2>
+                        <p>Register, view and manage student accounts.</p>
+                    </div>
+
+                    <button class="primary-button" id="addStudentButton">
+                        + Register Student
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <div class="table-toolbar">
+                        <input type="search" id="studentSearch"
+                               placeholder="Search students...">
+
+                        <select id="studentStatusFilter">
+                            <option value="">All statuses</option>
+                            <option value="active">Active</option>
+                            <option value="suspended">Suspended</option>
+                            <option value="graduated">Graduated</option>
+                        </select>
+                    </div>
+
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Student ID</th>
+                                    <th>Department</th>
+                                    <th>Programme</th>
+                                    <th>Year</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="studentsTableBody">
+                                <tr>
+                                    <td colspan="7" class="empty-state">
+                                        Student records will appear here.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- LECTURERS SECTION -->
+            <section class="content-section" id="lecturersSection">
+                <div class="section-heading">
+                    <div>
+                        <h2>Lecturer Management</h2>
+                        <p>Register and manage lecturer accounts.</p>
+                    </div>
+
+                    <button class="primary-button" id="addLecturerButton">
+                        + Register Lecturer
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <div class="table-toolbar">
+                        <input type="search" id="lecturerSearch"
+                               placeholder="Search lecturers...">
+                    </div>
+
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Lecturer</th>
+                                    <th>Staff ID</th>
+                                    <th>Email</th>
+                                    <th>Department</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="lecturersTableBody">
+                                <tr>
+                                    <td colspan="5" class="empty-state">
+                                        Lecturer records will appear here.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- DEPARTMENTS SECTION -->
+            <section class="content-section" id="departmentsSection">
+                <div class="section-heading">
+                    <div>
+                        <h2>Departments</h2>
+                        <p>Manage the institution's academic departments.</p>
+                    </div>
+
+                    <button class="primary-button" id="addDepartmentButton">
+                        + Add Department
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Department</th>
+                                    <th>Department Code</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="departmentsTableBody">
+                                <tr>
+                                    <td colspan="3" class="empty-state">
+                                        Department records will appear here.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- PROGRAMMES SECTION -->
+            <section class="content-section" id="programmesSection">
+                <div class="section-heading">
+                    <div>
+                        <h2>Programmes</h2>
+                        <p>Manage academic programmes and their departments.</p>
+                    </div>
+
+                    <button class="primary-button" id="addProgrammeButton">
+                        + Add Programme
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Programme</th>
+                                    <th>Department</th>
+                                    <th>Programme Code</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="programmesTableBody">
+                                <tr>
+                                    <td colspan="4" class="empty-state">
+                                        Programme records will appear here.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- COURSES SECTION -->
+            <section class="content-section" id="coursesSection">
+                <div class="section-heading">
+                    <div>
+                        <h2>Course Management</h2>
+                        <p>Manage courses, lecturers and study years.</p>
+                    </div>
+
+                    <button class="primary-button" id="addCourseButton">
+                        + Add Course
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <div class="table-toolbar">
+                        <input type="search" id="courseSearch"
+                               placeholder="Search courses...">
+                    </div>
+
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Course</th>
+                                    <th>Course Code</th>
+                                    <th>Year of Study</th>
+                                    <th>Lecturer</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="coursesTableBody">
+                                <tr>
+                                    <td colspan="5" class="empty-state">
+                                        Course records will appear here.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- ENROLMENTS SECTION -->
+            <section class="content-section" id="enrolmentsSection">
+                <div class="section-heading">
+                    <div>
+                        <h2>Course Enrolments</h2>
+                        <p>Manage students' course registrations.</p>
+                    </div>
+
+                    <button class="primary-button" id="addEnrolmentButton">
+                        + Enrol Student
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <div class="table-toolbar">
+                        <input type="search" id="enrolmentSearch"
+                               placeholder="Search enrolments...">
+
+                        <select id="enrolmentStatusFilter">
+                            <option value="">All statuses</option>
+                            <option value="active">Active</option>
+                            <option value="completed">Completed</option>
+                            <option value="withdrawn">Withdrawn</option>
+                        </select>
+                    </div>
+
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Course</th>
+                                    <th>Academic Year</th>
+                                    <th>Status</th>
+                                    <th>Enrolled At</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="enrolmentsTableBody">
+                                <tr>
+                                    <td colspan="6" class="empty-state">
+                                        Enrolment records will appear here.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- ACADEMIC YEARS SECTION -->
+            <section class="content-section" id="academic-yearsSection">
+                <div class="section-heading">
+                    <div>
+                        <h2>Academic Years</h2>
+                        <p>Manage academic sessions and registration periods.</p>
+                    </div>
+
+                    <button class="primary-button" id="addAcademicYearButton">
+                        + Add Academic Year
+                    </button>
+                </div>
+
+                <div class="panel">
+                    <div class="table-container">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>Academic Year</th>
+                                    <th>Start Date</th>
+                                    <th>End Date</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="academicYearsTableBody">
+                                <tr>
+                                    <td colspan="4" class="empty-state">
+                                        Academic year records will appear here.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+        </div>
+
+        <footer class="main-footer">
+            <span>HoSumark System</span>
+            <span>Administrator Workspace</span>
+        </footer>
+
+    </main>
+
+</div>
+
+
+<!-- NOTIFICATION -->
+<div class="toast" id="adminToast" role="status" aria-live="polite">
+    <div class="toast-indicator"></div>
+    <div class="toast-content">
+        <strong id="toastTitle">Notification</strong>
+        <p id="toastMessage"></p>
+    </div>
+    <button id="closeToast" aria-label="Close notification">&times;</button>
+</div>
+
+
+<!-- MODAL -->
+<div class="modal-overlay hidden" id="adminModal">
+    <div class="modal">
+        <div class="modal-header">
+            <div>
+                <h2 id="modalTitle">Add Record</h2>
+                <p id="modalDescription">Enter the required information.</p>
+            </div>
+            <button class="modal-close" id="closeModal" aria-label="Close modal">
+                &times;
+            </button>
+        </div>
+
+        <form id="adminForm">
+            <div id="modalFormFields"></div>
+
+            <div class="modal-actions">
+                <button type="button" class="secondary-button" id="cancelModal">
+                    Cancel
+                </button>
+                <button type="submit" class="primary-button" id="saveModal">
+                    Save Record
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+
+<script src="../js/admin.js"></script>
+
+</body>
+</html>
