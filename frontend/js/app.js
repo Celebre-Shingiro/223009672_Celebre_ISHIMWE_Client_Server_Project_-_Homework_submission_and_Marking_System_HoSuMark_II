@@ -54,6 +54,28 @@ function showSection(section) {
 }
 
 
+// REDIRECT USERS ACCORDING TO THEIR ROLE
+
+function redirectUser(username, role) {
+    if (role === "admin") {
+        window.location.href = "admin/dashboard.html";
+
+    } else if (role === "student") {
+        window.location.href = "student/dashboard.html";
+
+    } else if (role === "lecturer") {
+        window.location.href = "lecturer/dashboard.html";
+
+    } else {
+        showToast(
+            "Access error",
+            "Your account has an unrecognized role. Please contact the administrator.",
+            "error"
+        );
+    }
+}
+
+
 // PASSWORD VISIBILITY
 
 document.getElementById("togglePassword").addEventListener("click", () => {
@@ -119,11 +141,12 @@ loginForm.addEventListener("submit", async (event) => {
             );
         }
 
-        // Keep the authentication token for this browser session.
+        // Store authentication details
         sessionStorage.setItem("hosumark_token", data.token);
         sessionStorage.setItem("hosumark_username", data.username);
         sessionStorage.setItem("hosumark_role", data.role);
 
+        // Require password change when necessary
         if (data.must_change_password) {
             showSection(passwordSection);
 
@@ -132,11 +155,10 @@ loginForm.addEventListener("submit", async (event) => {
                 "Please create a new password before continuing.",
                 "success"
             );
-        } else if (data.role === "admin") {
-    window.location.href = "admin/dashboard.html";
-} else {
-    showWelcome(data.username, data.role);
-}
+        } else {
+            redirectUser(data.username, data.role);
+        }
+
     } catch (error) {
         showToast(
             "Login failed",
@@ -217,15 +239,15 @@ passwordForm.addEventListener("submit", async (event) => {
         document.getElementById("newPassword").value = "";
         document.getElementById("confirmPassword").value = "";
 
-        showWelcome(
-            sessionStorage.getItem("hosumark_username"),
-            sessionStorage.getItem("hosumark_role")
-        );
-
         showToast(
             "Password updated",
             "Your password has been changed successfully.",
             "success"
+        );
+
+        redirectUser(
+            sessionStorage.getItem("hosumark_username"),
+            sessionStorage.getItem("hosumark_role")
         );
 
     } catch (error) {
@@ -273,4 +295,3 @@ function showWelcome(username, role) {
 function clearLoginPassword() {
     document.getElementById("password").value = "";
 }
-

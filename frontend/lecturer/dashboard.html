@@ -1,0 +1,405 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lecturer Dashboard | HoSumark</title>
+
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/lecturer.css">
+</head>
+
+<body class="lecturer-dashboard">
+
+    <div class="dashboard-container">
+
+        <!-- Sidebar -->
+        <aside class="sidebar" id="lecturerSidebar">
+
+            <div class="sidebar-brand">
+                <h2>HoSumark</h2>
+                <p>Lecturer Portal</p>
+            </div>
+
+            <nav class="sidebar-navigation">
+
+                <button class="nav-item active" data-section="overview">
+                    <span class="nav-icon">01</span>
+                    Overview
+                </button>
+
+                <button class="nav-item" data-section="courses">
+                    <span class="nav-icon">02</span>
+                    My Courses
+                </button>
+
+                <button class="nav-item" data-section="assignments">
+                    <span class="nav-icon">03</span>
+                    Assignments
+                </button>
+
+                <button class="nav-item" data-section="submissions">
+                    <span class="nav-icon">04</span>
+                    Submissions
+                </button>
+
+                <button class="nav-item" data-section="marking">
+                    <span class="nav-icon">05</span>
+                    Marking
+                </button>
+
+                <button class="nav-item" data-section="profile">
+                    <span class="nav-icon">06</span>
+                    My Profile
+                </button>
+
+            </nav>
+
+            <div class="sidebar-footer">
+                <button id="logoutButton" class="logout-button">
+                    Sign Out
+                </button>
+            </div>
+
+        </aside>
+
+
+        <!-- Main Content -->
+        <main class="main-content">
+
+            <!-- Header -->
+            <header class="dashboard-header">
+
+                <div class="header-left">
+                    <button id="sidebarToggle" class="sidebar-toggle">
+                        Menu
+                    </button>
+
+                    <div>
+                        <h1 id="pageTitle">Overview</h1>
+                        <p>Lecturer Dashboard</p>
+                    </div>
+                </div>
+
+                <div class="header-user">
+                    <div class="user-details">
+                        <strong id="headerLecturerName">Lecturer</strong>
+                        <span>Lecturer</span>
+                    </div>
+
+                    <div class="user-avatar" id="lecturerAvatar">L</div>
+                </div>
+
+            </header>
+
+
+            <!-- Overview Section -->
+            <section class="dashboard-section active" id="overviewSection">
+
+                <div class="welcome-panel">
+                    <div>
+                        <h2>Welcome back, <span id="welcomeLecturerName">Lecturer</span></h2>
+                        <p>
+                            Manage your courses, assignments, student submissions
+                            and marking activities from one place.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="statistics-grid">
+
+                    <div class="stat-card">
+                        <p>My Courses</p>
+                        <h2 id="totalCourses">0</h2>
+                    </div>
+
+                    <div class="stat-card">
+                        <p>Assignments</p>
+                        <h2 id="totalAssignments">0</h2>
+                    </div>
+
+                    <div class="stat-card">
+                        <p>Submissions</p>
+                        <h2 id="totalSubmissions">0</h2>
+                    </div>
+
+                    <div class="stat-card">
+                        <p>Pending Marking</p>
+                        <h2 id="pendingMarking">0</h2>
+                    </div>
+
+                </div>
+
+                <div class="content-grid">
+
+                    <div class="dashboard-panel">
+                        <div class="panel-header">
+                            <h3>Recent Submissions</h3>
+                        </div>
+
+                        <div id="recentSubmissions">
+                            <p class="empty-state">Loading submissions...</p>
+                        </div>
+                    </div>
+
+                    <div class="dashboard-panel">
+                        <div class="panel-header">
+                            <h3>Upcoming Deadlines</h3>
+                        </div>
+
+                        <div id="upcomingDeadlines">
+                            <p class="empty-state">Loading deadlines...</p>
+                        </div>
+                    </div>
+
+                </div>
+
+            </section>
+
+
+            <!-- Courses Section -->
+            <section class="dashboard-section" id="coursesSection">
+
+                <div class="section-heading">
+                    <div>
+                        <h2>My Courses</h2>
+                        <p>Courses assigned to you.</p>
+                    </div>
+                </div>
+
+                <div id="coursesContainer" class="courses-grid">
+                    <p class="empty-state">Loading courses...</p>
+                </div>
+
+            </section>
+
+
+            <!-- Assignments Section -->
+            <section class="dashboard-section" id="assignmentsSection">
+
+                <div class="section-heading">
+                    <div>
+                        <h2>Assignments</h2>
+                        <p>Create and manage assignments for your courses.</p>
+                    </div>
+
+                    <button id="createAssignmentButton" class="primary-button">
+                        Create Assignment
+                    </button>
+                </div>
+
+                <div id="assignmentsContainer">
+                    <p class="empty-state">Loading assignments...</p>
+                </div>
+
+            </section>
+
+
+            <!-- Submissions Section -->
+            <section class="dashboard-section" id="submissionsSection">
+
+                <div class="section-heading">
+                    <div>
+                        <h2>Student Submissions</h2>
+                        <p>View and download submissions from your students.</p>
+                    </div>
+                </div>
+
+                <div id="submissionsContainer">
+                    <p class="empty-state">Loading submissions...</p>
+                </div>
+
+            </section>
+
+
+            <!-- Marking Section -->
+            <section class="dashboard-section" id="markingSection">
+
+                <div class="section-heading">
+                    <div>
+                        <h2>Marking</h2>
+                        <p>Assess student work and provide feedback.</p>
+                    </div>
+                </div>
+
+                <div id="markingContainer">
+                    <p class="empty-state">Loading marking records...</p>
+                </div>
+
+            </section>
+
+
+            <!-- Profile Section -->
+            <section class="dashboard-section" id="profileSection">
+
+                <div class="section-heading">
+                    <div>
+                        <h2>My Profile</h2>
+                        <p>Your lecturer account information.</p>
+                    </div>
+                </div>
+
+                <div id="profileContent" class="dashboard-panel">
+                    <p class="empty-state">Loading profile...</p>
+                </div>
+
+            </section>
+
+        </main>
+
+    </div>
+
+
+    <!-- Assignment Modal -->
+    <div class="modal-overlay" id="assignmentModal">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <div>
+                    <h2 id="assignmentModalTitle">Create Assignment</h2>
+                    <p>Provide the assignment details below.</p>
+                </div>
+
+                <button type="button" id="closeAssignmentModal" class="modal-close">
+                    &times;
+                </button>
+            </div>
+
+            <form id="assignmentForm">
+
+                <input type="hidden" id="assignmentId">
+
+                <div class="form-group">
+                    <label for="assignmentCourse">Course</label>
+                    <select id="assignmentCourse" required>
+                        <option value="">Select course</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="assignmentTitle">Assignment Title</label>
+                    <input
+                        type="text"
+                        id="assignmentTitle"
+                        placeholder="Enter assignment title"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="assignmentDescription">Description</label>
+                    <textarea
+                        id="assignmentDescription"
+                        rows="4"
+                        placeholder="Enter assignment instructions"
+                        required
+                    ></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="assignmentDeadline">Submission Deadline</label>
+                    <input type="datetime-local" id="assignmentDeadline" required>
+                </div>
+
+                <div class="form-group">
+                    <label for="assignmentPDF">Assignment PDF</label>
+                    <input
+                        type="file"
+                        id="assignmentPDF"
+                        accept=".pdf,application/pdf"
+                    >
+                    <small>PDF files only. Maximum size: 20 MB.</small>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" id="cancelAssignmentButton" class="secondary-button">
+                        Cancel
+                    </button>
+
+                    <button type="submit" id="saveAssignmentButton" class="primary-button">
+                        Save Assignment
+                    </button>
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+
+    <!-- Marking Modal -->
+    <div class="modal-overlay" id="markingModal">
+
+        <div class="modal-content">
+
+            <div class="modal-header">
+                <div>
+                    <h2>Assess Submission</h2>
+                    <p>Enter the student's mark and feedback.</p>
+                </div>
+
+                <button type="button" id="closeMarkingModal" class="modal-close">
+                    &times;
+                </button>
+            </div>
+
+            <form id="markingForm">
+
+                <input type="hidden" id="markSubmissionId">
+
+                <div class="form-group">
+                    <label for="markScore">Score (out of 100)</label>
+                    <input
+                        type="number"
+                        id="markScore"
+                        min="0"
+                        max="100"
+                        step="0.01"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="markFeedback">Feedback</label>
+                    <textarea
+                        id="markFeedback"
+                        rows="5"
+                        placeholder="Provide feedback to the student"
+                    ></textarea>
+                </div>
+
+                <div class="modal-actions">
+                    <button type="button" id="cancelMarkingButton" class="secondary-button">
+                        Cancel
+                    </button>
+
+                    <button type="submit" class="primary-button">
+                        Save Mark
+                    </button>
+                </div>
+
+            </form>
+
+        </div>
+
+    </div>
+
+
+    <!-- Notification -->
+    <div class="toast" id="lecturerToast">
+        <div>
+            <strong id="lecturerToastTitle">Notification</strong>
+            <p id="lecturerToastMessage"></p>
+        </div>
+
+        <button type="button" id="closeLecturerToast">&times;</button>
+    </div>
+
+
+    <script src="../js/lecturer.js"></script>
+
+</body>
+</html>

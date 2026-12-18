@@ -23,6 +23,9 @@ db.sqlite3
 media/
 staticfiles/
 
+# Django secret and local configuration
+local_settings.py
+
 # IDE settings
 .vscode/
 .idea/
@@ -37,3 +40,9 @@ Thumbs.db
 # Temporary files
 *.tmp
 *.bak
+
+# Coverage and testing
+.coverage
+htmlcov/
+.pytest_cache/
+.tox/

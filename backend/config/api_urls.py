@@ -7,6 +7,7 @@ from users.views import (
     LoginView,
     LogoutView,
     ChangePasswordView,
+    RegisterUserView,
 )
 
 from assignments.views import CourseViewSet, AssignmentViewSet
@@ -38,6 +39,8 @@ urlpatterns = [
     path('auth/login/', LoginView.as_view()),
     path('auth/logout/', LogoutView.as_view()),
     path('auth/change-password/', ChangePasswordView.as_view()),
+
+    path('auth/register/', RegisterUserView.as_view()),
 
     path('', include(router.urls)),
 ]

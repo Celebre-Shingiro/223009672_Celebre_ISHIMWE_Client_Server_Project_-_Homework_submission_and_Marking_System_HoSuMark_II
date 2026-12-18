@@ -1,19 +1,205 @@
 
+import logging
+import secrets
+
+from django.contrib.auth.models import User
+from django.core.mail import send_mail
+from django.db import transaction
+from django.utils.text import slugify
+
 from rest_framework import viewsets, status
-from rest_framework.permissions import IsAuthenticated, IsAdminUser, AllowAny
+from rest_framework.permissions import (
+    IsAuthenticated,
+    IsAdminUser,
+    AllowAny,
+)
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
 
 from .models import Profile
-from .serializers import ProfileSerializer, ChangePasswordSerializer
+from .serializers import (
+    ProfileSerializer,
+    ChangePasswordSerializer,
+    UserRegistrationSerializer,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class ProfileViewSet(viewsets.ModelViewSet):
-    queryset = Profile.objects.all()
+    queryset = Profile.objects.select_related(
+        'user', 'department', 'programme'
+    ).all()
     serializer_class = ProfileSerializer
+
+    def get_permissions(self):
+        if self.request.user.is_staff or self.request.user.is_superuser:
+            return [IsAdminUser()]
+
+        return [IsAuthenticated()]
+
+    def get_queryset(self):
+        user = self.request.user
+
+        if user.is_staff or user.is_superuser:
+            return Profile.objects.select_related(
+                'user', 'department', 'programme'
+            ).all()
+
+        return Profile.objects.select_related(
+            'user', 'department', 'programme'
+        ).filter(user=user)
+
+    def create(self, request, *args, **kwargs):
+        if not request.user.is_staff:
+            raise PermissionDenied(
+                'Only administrators can register profiles.'
+            )
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        if not request.user.is_staff:
+            raise PermissionDenied(
+                'Only administrators can update profiles.'
+            )
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        if not request.user.is_staff:
+            raise PermissionDenied(
+                'Only administrators can update profiles.'
+            )
+        return super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        if not request.user.is_staff:
+            raise PermissionDenied(
+                'Only administrators can delete profiles.'
+            )
+        return super().destroy(request, *args, **kwargs)
+
+
+class RegisterUserView(APIView):
     permission_classes = [IsAdminUser]
+
+    def generate_username(self, first_name, last_name):
+        base = slugify(
+            f'{first_name}_{last_name}'
+        ).replace('-', '_')
+
+        if not base:
+            base = 'hosumark_user'
+
+        username = base[:140]
+        candidate = username
+        counter = 1
+
+        while User.objects.filter(username=candidate).exists():
+            candidate = f'{username}_{counter}'
+            counter += 1
+
+        return candidate
+
+    def post(self, request):
+        serializer = UserRegistrationSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        data = serializer.validated_data
+
+        temporary_password = secrets.token_urlsafe(12)
+        username = self.generate_username(
+            data['first_name'],
+            data['last_name']
+        )
+
+        try:
+            with transaction.atomic():
+
+                user = User.objects.create_user(
+                    username=username,
+                    email=data['email'],
+                    first_name=data['first_name'],
+                    last_name=data['last_name'],
+                    password=temporary_password,
+                    is_active=False
+                )
+
+                Profile.objects.create(
+                    user=user,
+                    role=data['role'],
+                    student_id=data.get('student_id') or None,
+                    staff_id=data.get('staff_id') or None,
+                    department=data['department'],
+                    programme=data.get('programme'),
+                    year_of_study=data.get('year_of_study'),
+                    academic_status=data['academic_status'],
+                    must_change_password=True
+                )
+
+                subject = 'Your HoSumark Account Details'
+
+                message = f"""
+Hello {data['first_name']},
+
+Your HoSumark account has been created successfully.
+
+Your login details are:
+
+Username: {username}
+Temporary Password: {temporary_password}
+
+Please sign in using the HoSumark login page.
+
+You will be required to change your temporary password
+immediately after your first login.
+
+Please keep these login details confidential.
+
+Regards,
+HoSumark Administration
+"""
+
+                email_sent = send_mail(
+                    subject=subject,
+                    message=message,
+                    from_email=None,
+                    recipient_list=[data['email']],
+                    fail_silently=False
+                )
+
+                if email_sent != 1:
+                    raise APIException(
+                        'The account could not be created because '
+                        'the login email was not delivered.'
+                    )
+
+                user.is_active = True
+                user.save(update_fields=['is_active'])
+
+        except APIException:
+            raise
+
+        except Exception:
+            logger.exception(
+                'HoSumark account registration failed.'
+            )
+            raise APIException(
+                'Account registration failed. Please check '
+                'the email configuration and try again.'
+            )
+
+        return Response({
+            'message': (
+                f'{data["role"].capitalize()} account created successfully. '
+                'Initial login details have been emailed.'
+            ),
+            'username': username,
+            'role': data['role'],
+            'must_change_password': True
+        }, status=status.HTTP_201_CREATED)
 
 
 class LoginView(ObtainAuthToken):
@@ -29,7 +215,6 @@ class LoginView(ObtainAuthToken):
 
         user = serializer.validated_data['user']
 
-        # Administrators do not require an academic Profile.
         if user.is_staff or user.is_superuser:
             role = 'admin'
             must_change_password = False
@@ -38,7 +223,23 @@ class LoginView(ObtainAuthToken):
                 profile = user.profile
             except Profile.DoesNotExist:
                 return Response(
-                    {'error': 'Your account has no academic profile. Contact the administrator.'},
+                    {
+                        'error': (
+                            'Your account has no academic profile. '
+                            'Contact the administrator.'
+                        )
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
+            if profile.academic_status != 'active':
+                return Response(
+                    {
+                        'error': (
+                            'Your academic account is not active. '
+                            'Please contact the administrator.'
+                        )
+                    },
                     status=status.HTTP_403_FORBIDDEN
                 )
 
@@ -73,7 +274,6 @@ class ChangePasswordView(APIView):
         user.set_password(new_password)
         user.save(update_fields=['password'])
 
-        # Clear the first-login password requirement.
         try:
             profile = user.profile
             profile.must_change_password = False
@@ -81,7 +281,6 @@ class ChangePasswordView(APIView):
         except Profile.DoesNotExist:
             pass
 
-        # Rotate the authentication token.
         Token.objects.filter(user=user).delete()
         new_token = Token.objects.create(user=user)
 

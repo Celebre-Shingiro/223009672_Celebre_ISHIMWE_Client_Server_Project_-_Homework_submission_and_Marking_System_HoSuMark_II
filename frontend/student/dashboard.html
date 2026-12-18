@@ -1,0 +1,302 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Student Dashboard | HoSumark</title>
+
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/student.css">
+</head>
+
+<body class="student-page">
+
+    <div class="student-layout">
+
+        <!-- SIDEBAR -->
+        <aside class="student-sidebar">
+
+            <div class="sidebar-brand">
+                <h2>HoSumark</h2>
+                <p>Student Portal</p>
+            </div>
+
+            <nav class="student-navigation">
+
+                <button class="nav-item active" data-section="overview">
+                    Overview
+                </button>
+
+                <button class="nav-item" data-section="profile">
+                    My Profile
+                </button>
+
+                <button class="nav-item" data-section="courses">
+                    My Courses
+                </button>
+
+                <button class="nav-item" data-section="assignments">
+                    Assignments
+                </button>
+
+                <button class="nav-item" data-section="submissions">
+                    My Submissions
+                </button>
+
+                <button class="nav-item" data-section="marks">
+                    My Marks
+                </button>
+
+            </nav>
+
+            <div class="sidebar-bottom">
+                <button id="logoutButton" class="logout-button">
+                    Sign Out
+                </button>
+            </div>
+
+        </aside>
+
+
+        <!-- MAIN CONTENT -->
+        <main class="student-main">
+
+            <!-- TOP HEADER -->
+            <header class="student-header">
+
+                <div>
+                    <h1 id="pageTitle">Overview</h1>
+                    <p>Welcome to your HoSumark student portal.</p>
+                </div>
+
+                <div class="student-header-user">
+                    <div class="student-avatar" id="studentAvatar">S</div>
+
+                    <div>
+                        <strong id="headerStudentName">Student</strong>
+                        <span>Student</span>
+                    </div>
+                </div>
+
+            </header>
+
+
+            <!-- CONTENT AREA -->
+            <div class="student-content">
+
+
+                <!-- OVERVIEW SECTION -->
+                <section id="overviewSection" class="dashboard-section active">
+
+                    <div class="welcome-panel">
+                        <div>
+                            <h2 id="welcomeStudentName">Welcome back!</h2>
+                            <p>
+                                Here is an overview of your academic activities.
+                            </p>
+                        </div>
+                    </div>
+
+
+                    <div class="statistics-grid">
+
+                        <div class="stat-card">
+                            <span>Enrolled Courses</span>
+                            <h2 id="totalCourses">0</h2>
+                            <p>Your active courses</p>
+                        </div>
+
+                        <div class="stat-card">
+                            <span>Total Assignments</span>
+                            <h2 id="totalAssignments">0</h2>
+                            <p>Assignments available</p>
+                        </div>
+
+                        <div class="stat-card">
+                            <span>Submitted Work</span>
+                            <h2 id="totalSubmissions">0</h2>
+                            <p>Your submitted assignments</p>
+                        </div>
+
+                        <div class="stat-card">
+                            <span>Marks Received</span>
+                            <h2 id="totalMarks">0</h2>
+                            <p>Assignments marked</p>
+                        </div>
+
+                    </div>
+
+
+                    <div class="dashboard-panel">
+                        <div class="panel-heading">
+                            <h2>Recent Assignments</h2>
+                            <button class="text-button" data-go="assignments">
+                                View all
+                            </button>
+                        </div>
+
+                        <div id="recentAssignments" class="empty-state">
+                            Loading assignments...
+                        </div>
+                    </div>
+
+
+                    <div class="dashboard-panel">
+                        <div class="panel-heading">
+                            <h2>Recent Activity</h2>
+                        </div>
+
+                        <div id="recentActivity" class="empty-state">
+                            Loading activity...
+                        </div>
+                    </div>
+
+                </section>
+
+
+                <!-- PROFILE SECTION -->
+                <section id="profileSection" class="dashboard-section">
+
+                    <div class="section-intro">
+                        <h2>My Profile</h2>
+                        <p>View your registered academic information.</p>
+                    </div>
+
+                    <div id="profileContent" class="dashboard-panel">
+                        Loading profile...
+                    </div>
+
+                </section>
+
+
+                <!-- COURSES SECTION -->
+                <section id="coursesSection" class="dashboard-section">
+
+                    <div class="section-intro">
+                        <h2>My Courses</h2>
+                        <p>Courses in which you are currently enrolled.</p>
+                    </div>
+
+                    <div id="coursesContainer" class="courses-grid">
+                        Loading courses...
+                    </div>
+
+                </section>
+
+
+                <!-- ASSIGNMENTS SECTION -->
+                <section id="assignmentsSection" class="dashboard-section">
+
+                    <div class="section-intro">
+                        <h2>Assignments</h2>
+                        <p>View instructions, deadlines and download assignment documents.</p>
+                    </div>
+
+                    <div id="assignmentsContainer">
+                        Loading assignments...
+                    </div>
+
+                </section>
+
+
+                <!-- SUBMISSIONS SECTION -->
+                <section id="submissionsSection" class="dashboard-section">
+
+                    <div class="section-intro">
+                        <h2>My Submissions</h2>
+                        <p>Upload, replace or review your submitted assignments.</p>
+                    </div>
+
+                    <div class="dashboard-panel">
+
+                        <h3>Submit Your Assignment</h3>
+
+                        <form id="submissionForm">
+
+                            <div class="form-group">
+                                <label for="submissionAssignment">
+                                    Select Assignment
+                                </label>
+
+                                <select id="submissionAssignment" required>
+                                    <option value="">Select an assignment</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group">
+                                <label for="submissionFile">
+                                    Upload Completed PDF
+                                </label>
+
+                                <input
+                                    type="file"
+                                    id="submissionFile"
+                                    accept=".pdf,application/pdf"
+                                    required
+                                >
+
+                                <small>Only PDF files up to 20 MB are accepted.</small>
+                            </div>
+
+                            <button type="submit" id="submissionButton">
+                                Submit Assignment
+                            </button>
+
+                        </form>
+
+                    </div>
+
+
+                    <div class="dashboard-panel">
+                        <h3>Submission History</h3>
+
+                        <div id="submissionHistory">
+                            Loading submissions...
+                        </div>
+                    </div>
+
+                </section>
+
+
+                <!-- MARKS SECTION -->
+                <section id="marksSection" class="dashboard-section">
+
+                    <div class="section-intro">
+                        <h2>My Marks</h2>
+                        <p>Review your scores and lecturer feedback.</p>
+                    </div>
+
+                    <div id="marksContainer">
+                        Loading marks...
+                    </div>
+
+                </section>
+
+
+            </div>
+
+        </main>
+
+    </div>
+
+
+    <!-- NOTIFICATION -->
+    <div id="studentToast" class="student-toast">
+
+        <div>
+            <strong id="studentToastTitle">Notification</strong>
+            <p id="studentToastMessage"></p>
+        </div>
+
+        <button id="closeStudentToast" aria-label="Close notification">
+            ×
+        </button>
+
+    </div>
+
+
+    <script src="../js/student.js"></script>
+
+</body>
+</html>

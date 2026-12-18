@@ -44,11 +44,70 @@ class IsLecturerOrStudent(BasePermission):
 
         return role == 'lecturer'
 
+    
+class IsLecturerReadOnly(BasePermission):
+    def has_permission(self, request, view):
+        if not HasCompletedFirstLogin().has_permission(request, view):
+            return False
+
+        try:
+            role = request.user.profile.role
+        except Profile.DoesNotExist:
+            return False
+
+        return role == 'lecturer' and request.method in [
+            'GET', 'HEAD', 'OPTIONS'
+        ]
+
+
+
 
 class CourseViewSet(viewsets.ModelViewSet):
     queryset = Course.objects.all()
     serializer_class = CourseSerializer
-    permission_classes = [IsAdminUser]
+
+    def get_permissions(self):
+        if self.request.user.is_staff or self.request.user.is_superuser:
+            return [IsAdminUser()]
+
+        return [IsLecturerReadOnly()]
+
+    def get_queryset(self):
+        user = self.request.user
+
+        if user.is_staff or user.is_superuser:
+            return Course.objects.all()
+
+        return Course.objects.filter(lecturer=user)
+
+    def create(self, request, *args, **kwargs):
+        if not request.user.is_staff and not request.user.is_superuser:
+            raise PermissionDenied(
+                "Only administrators can create courses."
+            )
+        return super().create(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        if not request.user.is_staff and not request.user.is_superuser:
+            raise PermissionDenied(
+                "Only administrators can update courses."
+            )
+        return super().update(request, *args, **kwargs)
+
+    def partial_update(self, request, *args, **kwargs):
+        if not request.user.is_staff and not request.user.is_superuser:
+            raise PermissionDenied(
+                "Only administrators can update courses."
+            )
+        return super().partial_update(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        if not request.user.is_staff and not request.user.is_superuser:
+            raise PermissionDenied(
+                "Only administrators can delete courses."
+            )
+        return super().destroy(request, *args, **kwargs)
+
 
 
 class AssignmentViewSet(viewsets.ModelViewSet):

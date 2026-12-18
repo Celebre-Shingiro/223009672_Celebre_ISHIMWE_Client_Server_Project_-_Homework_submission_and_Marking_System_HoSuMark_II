@@ -56,9 +56,35 @@ class AcademicYearSerializer(serializers.ModelSerializer):
 
 
 class CourseEnrolmentSerializer(serializers.ModelSerializer):
+    course_name = serializers.CharField(
+        source='course.name',
+        read_only=True
+    )
+
+    course_code = serializers.CharField(
+        source='course.course_code',
+        read_only=True
+    )
+
+    course_year_of_study = serializers.IntegerField(
+        source='course.year_of_study',
+        read_only=True
+    )
+
+    lecturer_name = serializers.SerializerMethodField()
+
+    academic_year_name = serializers.SerializerMethodField()
+
     class Meta:
         model = CourseEnrolment
         fields = '__all__'
+
+    def get_lecturer_name(self, obj):
+        lecturer = obj.course.lecturer
+        return lecturer.get_full_name() or lecturer.username
+
+    def get_academic_year_name(self, obj):
+        return str(obj.academic_year)
 
     def validate(self, attrs):
         student = attrs.get(

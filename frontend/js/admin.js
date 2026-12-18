@@ -1,108 +1,136 @@
 
-const API_BASE_URL = "http://127.0.0.1:8000/api";
-
-// ==========================================
-// AUTHENTICATION
-// ==========================================
+const API_BASE = "http://127.0.0.1:8000/api";
 
 const token = sessionStorage.getItem("hosumark_token");
-const username = sessionStorage.getItem("hosumark_username");
-const role = sessionStorage.getItem("hosumark_role");
+const currentRole = sessionStorage.getItem("hosumark_role");
+const currentUsername = sessionStorage.getItem("hosumark_username");
 
-if (!token || role !== "admin") {
-    window.location.replace("../index.html");
+if (!token || currentRole !== "admin") {
+    window.location.href = "../index.html";
 }
 
-const authHeaders = {
-    "Authorization": `Token ${token}`
-};
+// --------------------------------------------------
+// APPLICATION STATE
+// --------------------------------------------------
 
-// ==========================================
-// ELEMENTS AND NOTIFICATIONS
-// ==========================================
+let profiles = [];
+let departments = [];
+let programmes = [];
+let courses = [];
+let enrolments = [];
+let academicYears = [];
 
-const sidebar = document.getElementById("sidebar");
-const menuToggle = document.getElementById("menuToggle");
+let activeFormType = null;
 
-const adminToast = document.getElementById("adminToast");
+// --------------------------------------------------
+// DOM ELEMENTS
+// --------------------------------------------------
+
+const modal = document.getElementById("adminModal");
+const modalTitle = document.getElementById("modalTitle");
+const modalDescription = document.getElementById("modalDescription");
+const modalFormFields = document.getElementById("modalFormFields");
+const adminForm = document.getElementById("adminForm");
+const saveModalButton = document.getElementById("saveModal");
+
+const toast = document.getElementById("adminToast");
 const toastTitle = document.getElementById("toastTitle");
 const toastMessage = document.getElementById("toastMessage");
-const closeToast = document.getElementById("closeToast");
 
-const studentsTableBody = document.getElementById("studentsTableBody");
-const studentSearch = document.getElementById("studentSearch");
-const studentStatusFilter = document.getElementById("studentStatusFilter");
-
-const lecturersTableBody = document.getElementById("lecturersTableBody");
-const lecturerSearch = document.getElementById("lecturerSearch");
-
-let toastTimeout;
-
-let allStudents = [];
-let allLecturers = [];
-
-let allDepartments = [];
-let allProgrammes = [];
-let allCourses = [];
-let allEnrolments = [];
-let allAcademicYears = [];
-let allProfiles = [];
-
-// ==========================================
+// --------------------------------------------------
 // NOTIFICATIONS
-// ==========================================
+// --------------------------------------------------
 
-function showToast(title, message, type = "success") {
-    clearTimeout(toastTimeout);
+function showToast(message, type = "success") {
+    if (!toast) return;
 
-    toastTitle.textContent = title;
+    toastTitle.textContent =
+        type === "error" ? "Error" :
+        type === "warning" ? "Warning" : "Success";
+
     toastMessage.textContent = message;
 
-    adminToast.className = `toast show ${type}`;
+    toast.classList.remove("success", "error", "warning");
+    toast.classList.add(type);
+    toast.classList.add("show");
 
-    toastTimeout = setTimeout(() => {
-        adminToast.classList.remove("show");
+    clearTimeout(showToast.timeout);
+
+    showToast.timeout = setTimeout(() => {
+        toast.classList.remove("show");
     }, 4500);
 }
 
-closeToast.addEventListener("click", () => {
-    adminToast.classList.remove("show");
+document.getElementById("closeToast")?.addEventListener("click", () => {
+    toast?.classList.remove("show");
 });
 
-// ==========================================
-// API HELPER
-// ==========================================
+// --------------------------------------------------
+// API REQUEST HELPER
+// --------------------------------------------------
 
 async function apiRequest(endpoint, options = {}) {
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    const headers = {
+        Authorization: `Token ${token}`,
+        ...(options.headers || {})
+    };
+
+    const requestOptions = {
         ...options,
-        headers: {
-            ...authHeaders,
-            ...options.headers
-        }
-    });
+        headers
+    };
+
+    if (
+        options.body &&
+        !(options.body instanceof FormData) &&
+        typeof options.body !== "string"
+    ) {
+        requestOptions.body = JSON.stringify(options.body);
+        headers["Content-Type"] = "application/json";
+    }
+
+    const response = await fetch(`${API_BASE}${endpoint}`, requestOptions);
+
+    const responseText = await response.text();
 
     let data = {};
 
     try {
-        data = await response.json();
+        data = responseText ? JSON.parse(responseText) : {};
     } catch {
-        data = {};
+        data = { message: responseText };
     }
 
     if (!response.ok) {
-        if (response.status === 401 || response.status === 403) {
-            showToast(
-                "Access denied",
-                "Your session may have expired or you do not have permission.",
-                "error"
-            );
+        if (response.status === 401) {
+            sessionStorage.removeItem("hosumark_token");
+            sessionStorage.removeItem("hosumark_username");
+            sessionStorage.removeItem("hosumark_role");
+
+            window.location.href = "../index.html";
+            throw new Error("Your session has expired. Please sign in again.");
         }
 
-        const message =
-            data.detail ||
-            data.message ||
-            "The requested operation could not be completed.";
+        if (response.status === 403) {
+            throw new Error("You do not have permission to perform this action.");
+        }
+
+        let message = data.detail || data.message || "The request could not be completed.";
+
+        if (typeof data === "object" && !data.detail && !data.message) {
+            const errors = Object.entries(data)
+                .map(([field, messages]) => {
+                    const readableMessages = Array.isArray(messages)
+                        ? messages.join(", ")
+                        : String(messages);
+
+                    return `${field}: ${readableMessages}`;
+                });
+
+            if (errors.length) {
+                message = errors.join("\n");
+            }
+        }
 
         throw new Error(message);
     }
@@ -110,104 +138,13 @@ async function apiRequest(endpoint, options = {}) {
     return data;
 }
 
-// ==========================================
-// USER AND DATE SETUP
-// ==========================================
-
-const displayUsername = username || "Administrator";
-
-document.getElementById("sidebarUsername").textContent = displayUsername;
-document.getElementById("topbarUsername").textContent = displayUsername;
-document.getElementById("welcomeUsername").textContent = displayUsername;
-
-function displayCurrentDate() {
-    document.getElementById("currentDate").textContent =
-        new Intl.DateTimeFormat("en", {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-            year: "numeric"
-        }).format(new Date());
-}
-
-displayCurrentDate();
-
-// ==========================================
-// SIDEBAR NAVIGATION
-// ==========================================
-
-const sectionTitles = {
-    overview: "Overview",
-    students: "Students",
-    lecturers: "Lecturers",
-    departments: "Departments",
-    programmes: "Programmes",
-    courses: "Courses",
-    enrolments: "Course Enrolments",
-    "academic-years": "Academic Years"
-};
-
-function openSection(sectionName) {
-    const targetSection = document.getElementById(`${sectionName}Section`);
-
-    if (!targetSection) return;
-
-    document.querySelectorAll(".content-section").forEach(section => {
-        section.classList.remove("active");
-    });
-
-    targetSection.classList.add("active");
-
-    document.querySelectorAll(".nav-item").forEach(button => {
-        button.classList.toggle(
-            "active",
-            button.dataset.section === sectionName
-        );
-    });
-
-    document.getElementById("pageTitle").textContent =
-        sectionTitles[sectionName] || "Administration";
-
-    document.getElementById("pageSubtitle").textContent =
-        sectionName === "overview"
-            ? "Welcome to your administration workspace."
-            : `Manage ${sectionTitles[sectionName].toLowerCase()} in HoSumark.`;
-
-    sidebar.classList.remove("open");
-}
-
-document.querySelectorAll("[data-section]").forEach(button => {
-    button.addEventListener("click", () => {
-        openSection(button.dataset.section);
-    });
-});
-
-menuToggle.addEventListener("click", () => {
-    sidebar.classList.toggle("open");
-});
-
-document.addEventListener("click", event => {
-    if (
-        window.innerWidth <= 760 &&
-        sidebar.classList.contains("open") &&
-        !sidebar.contains(event.target) &&
-        !menuToggle.contains(event.target)
-    ) {
-        sidebar.classList.remove("open");
-    }
-});
-
-// ==========================================
-// GENERAL DATA HELPERS
-// ==========================================
+// --------------------------------------------------
+// GENERAL HELPERS
+// --------------------------------------------------
 
 function extractRecords(data) {
     if (Array.isArray(data)) return data;
-
-    if (data && Array.isArray(data.results)) {
-        return data.results;
-    }
-
+    if (Array.isArray(data.results)) return data.results;
     return [];
 }
 
@@ -221,693 +158,894 @@ function escapeHTML(value) {
     })[character]);
 }
 
-function updateStatistic(elementId, value) {
-    document.getElementById(elementId).textContent = value;
+function getFullName(profile) {
+    const name = `${profile.first_name || ""} ${profile.last_name || ""}`.trim();
+    return name || profile.username || "Unnamed user";
 }
-
-function formatDate(value) {
-    if (!value) return "N/A";
-
-    const date = new Date(value);
-
-    if (Number.isNaN(date.getTime())) return "N/A";
-
-    return new Intl.DateTimeFormat("en", {
-        day: "numeric",
-        month: "short",
-        year: "numeric"
-    }).format(date);
-}
-
-// ==========================================
-// DASHBOARD STATISTICS
-// ==========================================
-
-async function loadOverviewStatistics() {
-    const statisticRequests = [
-        {
-            endpoint: "/profiles/",
-            elementId: "totalStudents",
-            filter: records =>
-                records.filter(record => record.role === "student").length
-        },
-        {
-            endpoint: "/profiles/",
-            elementId: "totalLecturers",
-            filter: records =>
-                records.filter(record => record.role === "lecturer").length
-        },
-        {
-            endpoint: "/courses/",
-            elementId: "totalCourses",
-            filter: records => records.length
-        },
-        {
-            endpoint: "/programmes/",
-            elementId: "totalProgrammes",
-            filter: records => records.length
-        }
-    ];
-
-    const results = await Promise.allSettled(
-        statisticRequests.map(request => apiRequest(request.endpoint))
-    );
-
-    let failedRequests = 0;
-
-    results.forEach((result, index) => {
-        const request = statisticRequests[index];
-
-        if (result.status === "fulfilled") {
-            const records = extractRecords(result.value);
-
-            updateStatistic(
-                request.elementId,
-                request.filter(records)
-            );
-        } else {
-            failedRequests++;
-
-            updateStatistic(request.elementId, "—");
-
-            console.error(
-                `Could not load ${request.endpoint}:`,
-                result.reason
-            );
-        }
-    });
-
-    if (failedRequests > 0) {
-        showToast(
-            "Some statistics unavailable",
-            "Some academic records could not be loaded. Please check your connection and permissions.",
-            "error"
-        );
-    }
-}
-
-// ==========================================
-// STUDENT MANAGEMENT
-// ==========================================
-
-async function loadStudents() {
-    try {
-        const data = await apiRequest("/profiles/");
-
-        const profiles = extractRecords(data);
-
-        allStudents = profiles.filter(
-            profile => profile.role === "student"
-        );
-
-        displayStudents(allStudents);
-
-    } catch (error) {
-        console.error("Student loading error:", error);
-
-        studentsTableBody.innerHTML = `
-            <tr>
-                <td colspan="7" class="empty-state">
-                    Unable to load student records. Please try again.
-                </td>
-            </tr>
-        `;
-
-        showToast("Student loading failed", error.message, "error");
-    }
-}
-
-function displayStudents(students) {
-    if (students.length === 0) {
-        studentsTableBody.innerHTML = `
-            <tr>
-                <td colspan="7" class="empty-state">
-                    No student records found.
-                </td>
-            </tr>
-        `;
-
-        return;
-    }
-
-    studentsTableBody.innerHTML = students.map(student => {
-        const fullName =
-            `${student.first_name || ""} ${student.last_name || ""}`.trim();
-
-        const year = student.year_of_study
-            ? `Year ${student.year_of_study}`
-            : "Not assigned";
-
-        const status = student.academic_status || "Unknown";
-
-        const statusClass = [
-            "active",
-            "suspended",
-            "graduated"
-        ].includes(status.toLowerCase())
-            ? status.toLowerCase()
-            : "";
-
-        return `
-            <tr>
-                <td>
-                    <strong>${escapeHTML(fullName || student.username || "N/A")}</strong>
-                </td>
-
-                <td>${escapeHTML(student.student_id || "N/A")}</td>
-
-                <td>${escapeHTML(student.department_name || "N/A")}</td>
-
-                <td>${escapeHTML(student.programme_name || "N/A")}</td>
-
-                <td>${escapeHTML(year)}</td>
-
-                <td>
-                    <span class="status-badge ${statusClass}">
-                        ${escapeHTML(status)}
-                    </span>
-                </td>
-
-                <td>
-                    <span class="text-muted">—</span>
-                </td>
-            </tr>
-        `;
-    }).join("");
-}
-
-function filterStudents() {
-    const searchTerm =
-        studentSearch?.value.toLowerCase().trim() || "";
-
-    const selectedStatus =
-        studentStatusFilter?.value || "";
-
-    const filteredStudents = allStudents.filter(student => {
-        const searchableText = [
-            student.first_name,
-            student.last_name,
-            student.username,
-            student.email,
-            student.student_id,
-            student.department_name,
-            student.programme_name
-        ].join(" ").toLowerCase();
-
-        const matchesSearch = searchableText.includes(searchTerm);
-
-        const matchesStatus =
-            !selectedStatus ||
-            student.academic_status === selectedStatus;
-
-        return matchesSearch && matchesStatus;
-    });
-
-    displayStudents(filteredStudents);
-}
-
-studentSearch?.addEventListener("input", filterStudents);
-studentStatusFilter?.addEventListener("change", filterStudents);
-
-// ==========================================
-// LECTURER MANAGEMENT
-// ==========================================
-
-async function loadLecturers() {
-    try {
-        const data = await apiRequest("/profiles/");
-
-        const profiles = extractRecords(data);
-
-        allLecturers = profiles.filter(
-            profile => profile.role === "lecturer"
-        );
-
-        displayLecturers(allLecturers);
-
-    } catch (error) {
-        console.error("Lecturer loading error:", error);
-
-        lecturersTableBody.innerHTML = `
-            <tr>
-                <td colspan="5" class="empty-state">
-                    Unable to load lecturer records. Please try again.
-                </td>
-            </tr>
-        `;
-
-        showToast("Lecturer loading failed", error.message, "error");
-    }
-}
-
-function displayLecturers(lecturers) {
-    if (lecturers.length === 0) {
-        lecturersTableBody.innerHTML = `
-            <tr>
-                <td colspan="5" class="empty-state">
-                    No lecturer records found.
-                </td>
-            </tr>
-        `;
-
-        return;
-    }
-
-    lecturersTableBody.innerHTML = lecturers.map(lecturer => {
-        const fullName =
-            `${lecturer.first_name || ""} ${lecturer.last_name || ""}`.trim();
-
-        return `
-            <tr>
-                <td>
-                    <strong>${escapeHTML(fullName || lecturer.username || "N/A")}</strong>
-                </td>
-
-                <td>${escapeHTML(lecturer.staff_id || "N/A")}</td>
-
-                <td>${escapeHTML(lecturer.email || "N/A")}</td>
-
-                <td>${escapeHTML(lecturer.department_name || "N/A")}</td>
-
-                <td>
-                    <span class="text-muted">—</span>
-                </td>
-            </tr>
-        `;
-    }).join("");
-}
-
-function filterLecturers() {
-    const searchTerm =
-        lecturerSearch?.value.toLowerCase().trim() || "";
-
-    const filteredLecturers = allLecturers.filter(lecturer => {
-        const searchableText = [
-            lecturer.first_name,
-            lecturer.last_name,
-            lecturer.username,
-            lecturer.email,
-            lecturer.staff_id,
-            lecturer.department_name
-        ].join(" ").toLowerCase();
-
-        return searchableText.includes(searchTerm);
-    });
-
-    displayLecturers(filteredLecturers);
-}
-
-lecturerSearch?.addEventListener("input", filterLecturers);
-
-// ==========================================
-// ACADEMIC RECORD LOOKUPS
-// ==========================================
 
 function getProfileByUserId(userId) {
-    return allProfiles.find(
-        profile => Number(profile.user) === Number(userId)
-    );
+    return profiles.find(profile => Number(profile.user) === Number(userId));
 }
 
 function getStudentName(userId) {
     const profile = getProfileByUserId(userId);
-
-    if (!profile) return `User ID: ${userId}`;
-
-    const fullName =
-        `${profile.first_name || ""} ${profile.last_name || ""}`.trim();
-
-    return fullName || profile.username || "Unknown Student";
+    return profile ? getFullName(profile) : "Unknown student";
 }
 
 function getLecturerName(userId) {
     const profile = getProfileByUserId(userId);
+    return profile ? getFullName(profile) : "Unknown lecturer";
+}
 
-    if (!profile) return `User ID: ${userId}`;
+function getDepartmentName(departmentId) {
+    const department = departments.find(
+        item => Number(item.id) === Number(departmentId)
+    );
 
-    const fullName =
-        `${profile.first_name || ""} ${profile.last_name || ""}`.trim();
+    return department ? department.name : "Not assigned";
+}
 
-    return fullName || profile.username || "Unknown Lecturer";
+function getProgrammeName(programmeId) {
+    const programme = programmes.find(
+        item => Number(item.id) === Number(programmeId)
+    );
+
+    return programme ? programme.name : "Not assigned";
 }
 
 function getCourseName(courseId) {
-    const course = allCourses.find(
+    const course = courses.find(
         item => Number(item.id) === Number(courseId)
     );
 
-    return course
-        ? `${course.course_code} - ${course.name}`
-        : `Course ID: ${courseId}`;
+    return course ? course.name : "Unknown course";
 }
 
 function getAcademicYearName(yearId) {
-    const academicYear = allAcademicYears.find(
+    const year = academicYears.find(
         item => Number(item.id) === Number(yearId)
     );
 
-    return academicYear
-        ? academicYear.name
-        : `Academic Year ID: ${yearId}`;
+    return year ? year.name : "Unknown academic year";
 }
 
-// ==========================================
-// DEPARTMENTS
-// ==========================================
+function formatDate(value) {
+    if (!value) return "—";
 
-function displayDepartments() {
-    const tableBody = document.getElementById("departmentsTableBody");
+    const date = new Date(value);
 
-    if (!allDepartments.length) {
-        tableBody.innerHTML = `
-            <tr>
-                <td colspan="3" class="empty-state">
-                    No department records found.
-                </td>
-            </tr>
-        `;
+    if (Number.isNaN(date.getTime())) return "—";
 
-        return;
-    }
-
-    tableBody.innerHTML = allDepartments.map(department => `
-        <tr>
-            <td>
-                <strong>${escapeHTML(department.name)}</strong>
-            </td>
-
-            <td>${escapeHTML(department.code)}</td>
-
-            <td><span class="text-muted">—</span></td>
-        </tr>
-    `).join("");
+    return date.toLocaleDateString();
 }
 
-// ==========================================
-// PROGRAMMES
-// ==========================================
+function updateStatistic(elementId, value) {
+    const element = document.getElementById(elementId);
+    if (element) element.textContent = value;
+}
 
-function displayProgrammes() {
-    const tableBody = document.getElementById("programmesTableBody");
+function createOptions(items, valueField, labelFunction, selectedValue = "") {
+    const options = items.map(item => {
+        const value = item[valueField];
+        const label = labelFunction(item);
+        const selected = String(value) === String(selectedValue) ? "selected" : "";
 
-    if (!allProgrammes.length) {
-        tableBody.innerHTML = `
-            <tr>
-                <td colspan="4" class="empty-state">
-                    No programme records found.
-                </td>
-            </tr>
+        return `
+            <option value="${escapeHTML(value)}" ${selected}>
+                ${escapeHTML(label)}
+            </option>
         `;
+    }).join("");
 
-        return;
+    return `<option value="">Select an option</option>${options}`;
+}
+
+function createField(label, name, type = "text", options = "", required = true) {
+    const requiredAttribute = required ? "required" : "";
+
+    if (type === "select") {
+        return `
+            <div class="form-group">
+                <label for="${name}">${label}</label>
+                <select id="${name}" name="${name}" ${requiredAttribute}>
+                    ${options}
+                </select>
+            </div>
+        `;
     }
 
-    tableBody.innerHTML = allProgrammes.map(programme => {
-        const department = allDepartments.find(
-            item => Number(item.id) === Number(programme.department)
+    if (type === "textarea") {
+        return `
+            <div class="form-group">
+                <label for="${name}">${label}</label>
+                <textarea id="${name}" name="${name}" ${requiredAttribute}></textarea>
+            </div>
+        `;
+    }
+
+    return `
+        <div class="form-group">
+            <label for="${name}">${label}</label>
+            <input
+                type="${type}"
+                id="${name}"
+                name="${name}"
+                ${requiredAttribute}
+            >
+        </div>
+    `;
+}
+
+function getActiveProfiles(role) {
+    return profiles.filter(profile =>
+        profile.role === role &&
+        profile.academic_status === "active"
+    );
+}
+
+// --------------------------------------------------
+// DASHBOARD IDENTITY
+// --------------------------------------------------
+
+const usernameElement = document.getElementById("adminUsername");
+
+if (usernameElement) {
+    usernameElement.textContent = currentUsername || "Administrator";
+}
+
+const dateElement = document.getElementById("currentDate");
+
+if (dateElement) {
+    dateElement.textContent = new Date().toLocaleDateString(undefined, {
+        weekday: "long",
+        year: "numeric",
+        month: "long",
+        day: "numeric"
+    });
+}
+
+// --------------------------------------------------
+// SIDEBAR NAVIGATION
+// --------------------------------------------------
+
+function openSection(sectionName) {
+    document.querySelectorAll(".content-section").forEach(section => {
+        section.classList.remove("active");
+    });
+
+    const targetSection = document.getElementById(`${sectionName}Section`);
+
+    if (targetSection) {
+        targetSection.classList.add("active");
+    }
+
+    document.querySelectorAll("[data-section]").forEach(button => {
+        button.classList.toggle(
+            "active",
+            button.dataset.section === sectionName
+        );
+    });
+}
+
+document.querySelectorAll("[data-section]").forEach(button => {
+    button.addEventListener("click", () => {
+        const section = button.dataset.section;
+
+        openSection(section);
+
+        if (button.classList.contains("quick-action")) {
+            openAddModal(section);
+        }
+    });
+});
+
+// --------------------------------------------------
+// MODAL MANAGEMENT
+// --------------------------------------------------
+
+function openModal(title, description) {
+    modalTitle.textContent = title;
+    modalDescription.textContent = description;
+
+    modal.classList.remove("hidden");
+}
+
+function closeModal() {
+    modal.classList.add("hidden");
+    adminForm.reset();
+    modalFormFields.innerHTML = "";
+    activeFormType = null;
+}
+
+document.getElementById("closeModal")?.addEventListener("click", closeModal);
+document.getElementById("cancelModal")?.addEventListener("click", closeModal);
+
+modal?.addEventListener("click", event => {
+    if (event.target === modal) {
+        closeModal();
+    }
+});
+
+// --------------------------------------------------
+// FORM DEFINITIONS
+// --------------------------------------------------
+
+function openAddModal(type) {
+    activeFormType = type;
+
+    let title = "";
+    let description = "";
+    let fields = "";
+
+    if (type === "students") {
+        title = "Register Student";
+        description = "Enter the student's personal and academic information.";
+
+        const departmentOptions = createOptions(
+            departments,
+            "id",
+            item => `${item.name} (${item.code})`
         );
 
-        return `
-            <tr>
-                <td>
-                    <strong>${escapeHTML(programme.name)}</strong>
-                </td>
+        const programmeOptions = createOptions(
+            programmes,
+            "id",
+            item => {
+                const department = getDepartmentName(item.department);
+                return `${item.name} - ${department}`;
+            }
+        );
 
-                <td>${escapeHTML(department?.name || "Unknown Department")}</td>
-
-                <td>${escapeHTML(programme.code)}</td>
-
-                <td><span class="text-muted">—</span></td>
-            </tr>
+        fields = `
+            ${createField("First Name", "first_name")}
+            ${createField("Last Name", "last_name")}
+            ${createField("Email Address", "email", "email")}
+            ${createField("Student ID", "student_id")}
+            ${createField("Department", "department", "select", departmentOptions)}
+            ${createField("Programme", "programme", "select", programmeOptions)}
+            ${createField(
+                "Year of Study",
+                "year_of_study",
+                "select",
+                `
+                    <option value="">Select year</option>
+                    <option value="1">Year 1</option>
+                    <option value="2">Year 2</option>
+                    <option value="3">Year 3</option>
+                    <option value="4">Year 4</option>
+                `
+            )}
+            ${createField(
+                "Academic Status",
+                "academic_status",
+                "select",
+                `
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                    <option value="graduated">Graduated</option>
+                `
+            )}
         `;
-    }).join("");
-}
+    }
 
-// ==========================================
-// COURSES
-// ==========================================
+    else if (type === "lecturers") {
+        title = "Register Lecturer";
+        description = "Enter the lecturer's personal and staff information.";
 
-function displayCourses() {
-    const tableBody = document.getElementById("coursesTableBody");
+        const departmentOptions = createOptions(
+            departments,
+            "id",
+            item => `${item.name} (${item.code})`
+        );
 
-    if (!allCourses.length) {
-        tableBody.innerHTML = `
-            <tr>
-                <td colspan="5" class="empty-state">
-                    No course records found.
-                </td>
-            </tr>
+        fields = `
+            ${createField("First Name", "first_name")}
+            ${createField("Last Name", "last_name")}
+            ${createField("Email Address", "email", "email")}
+            ${createField("Staff ID", "staff_id")}
+            ${createField("Department", "department", "select", departmentOptions)}
+            ${createField(
+                "Academic Status",
+                "academic_status",
+                "select",
+                `
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                    <option value="graduated">Graduated</option>
+                `
+            )}
         `;
+    }
 
+    else if (type === "departments") {
+        title = "Add Department";
+        description = "Enter the department details.";
+
+        fields = `
+            ${createField("Department Name", "name")}
+            ${createField("Department Code", "code")}
+        `;
+    }
+
+    else if (type === "programmes") {
+        title = "Add Programme";
+        description = "Enter the programme details and select its department.";
+
+        const departmentOptions = createOptions(
+            departments,
+            "id",
+            item => `${item.name} (${item.code})`
+        );
+
+        fields = `
+            ${createField("Programme Name", "name")}
+            ${createField("Programme Code", "code")}
+            ${createField("Department", "department", "select", departmentOptions)}
+        `;
+    }
+
+    else if (type === "courses") {
+        title = "Add Course";
+        description = "Enter the course details and assign a lecturer.";
+
+        const lecturerOptions = createOptions(
+            getActiveProfiles("lecturer"),
+            "user",
+            profile => `${getFullName(profile)} (${profile.staff_id || profile.username})`
+        );
+
+        fields = `
+            ${createField("Course Name", "name")}
+            ${createField("Course Code", "course_code")}
+            ${createField(
+                "Year of Study",
+                "year_of_study",
+                "select",
+                `
+                    <option value="">Select year</option>
+                    <option value="1">Year 1</option>
+                    <option value="2">Year 2</option>
+                    <option value="3">Year 3</option>
+                    <option value="4">Year 4</option>
+                `
+            )}
+            ${createField("Lecturer", "lecturer", "select", lecturerOptions)}
+        `;
+    }
+
+    else if (type === "enrolments") {
+        title = "Enrol Student";
+        description = "Assign an active student to a course and academic year.";
+
+        const studentOptions = createOptions(
+            getActiveProfiles("student"),
+            "user",
+            profile => `${getFullName(profile)} (${profile.student_id || profile.username})`
+        );
+
+        const courseOptions = createOptions(
+            courses,
+            "id",
+            course => `${course.course_code} - ${course.name}`
+        );
+
+        const academicYearOptions = createOptions(
+            academicYears,
+            "id",
+            year => year.name
+        );
+
+        fields = `
+            ${createField("Student", "student", "select", studentOptions)}
+            ${createField("Course", "course", "select", courseOptions)}
+            ${createField("Academic Year", "academic_year", "select", academicYearOptions)}
+            ${createField(
+                "Enrolment Status",
+                "status",
+                "select",
+                `
+                    <option value="active">Active</option>
+                    <option value="completed">Completed</option>
+                    <option value="withdrawn">Withdrawn</option>
+                `
+            )}
+        `;
+    }
+
+    else if (type === "academic-years") {
+        title = "Add Academic Year";
+        description = "Enter the academic session dates.";
+
+        fields = `
+            ${createField("Academic Year Name", "name")}
+            ${createField("Start Date", "start_date", "date")}
+            ${createField("End Date", "end_date", "date")}
+            ${createField(
+                "Current Academic Year",
+                "is_current",
+                "select",
+                `
+                    <option value="false">No</option>
+                    <option value="true">Yes</option>
+                `
+            )}
+        `;
+    }
+
+    if (!fields) {
+        showToast("This form is not available.", "error");
         return;
     }
 
-    tableBody.innerHTML = allCourses.map(course => `
-        <tr>
-            <td>
-                <strong>${escapeHTML(course.name)}</strong>
-            </td>
+    modalFormFields.innerHTML = fields;
 
-            <td>${escapeHTML(course.course_code)}</td>
-
-            <td>Year ${escapeHTML(course.year_of_study)}</td>
-
-            <td>${escapeHTML(getLecturerName(course.lecturer))}</td>
-
-            <td><span class="text-muted">—</span></td>
-        </tr>
-    `).join("");
+    openModal(title, description);
 }
 
-// ==========================================
-// COURSE ENROLMENTS
-// ==========================================
+// --------------------------------------------------
+// BUTTONS THAT OPEN ADD FORMS
+// --------------------------------------------------
 
-function displayEnrolments() {
-    const tableBody = document.getElementById("enrolmentsTableBody");
+const addButtons = {
+    addStudentButton: "students",
+    addLecturerButton: "lecturers",
+    addDepartmentButton: "departments",
+    addProgrammeButton: "programmes",
+    addCourseButton: "courses",
+    addEnrolmentButton: "enrolments",
+    addAcademicYearButton: "academic-years"
+};
 
-    if (!allEnrolments.length) {
-        tableBody.innerHTML = `
-            <tr>
-                <td colspan="6" class="empty-state">
-                    No course enrolment records found.
-                </td>
-            </tr>
-        `;
+Object.entries(addButtons).forEach(([buttonId, type]) => {
+    document.getElementById(buttonId)?.addEventListener("click", () => {
+        openAddModal(type);
+    });
+});
 
-        return;
+// --------------------------------------------------
+// SUBMIT FORM
+// --------------------------------------------------
+
+adminForm?.addEventListener("submit", async event => {
+    event.preventDefault();
+
+    if (!activeFormType) return;
+
+    const formData = new FormData(adminForm);
+    const data = Object.fromEntries(formData.entries());
+
+    // Convert numeric foreign keys and year values.
+    [
+        "department",
+        "programme",
+        "year_of_study",
+        "lecturer",
+        "student",
+        "course",
+        "academic_year"
+    ].forEach(field => {
+        if (data[field] !== undefined && data[field] !== "") {
+            data[field] = Number(data[field]);
+        }
+    });
+
+    // Convert boolean academic-year field.
+    if (activeFormType === "academic-years") {
+        data.is_current = data.is_current === "true";
     }
 
-    tableBody.innerHTML = allEnrolments.map(enrolment => {
-        const status = enrolment.status || "Unknown";
+    let endpoint = "";
+    let successMessage = "";
 
-        const statusClass = [
-            "active",
-            "completed",
-            "withdrawn"
-        ].includes(status.toLowerCase())
-            ? status.toLowerCase()
-            : "";
-
-        return `
-            <tr>
-                <td>
-                    <strong>${escapeHTML(getStudentName(enrolment.student))}</strong>
-                </td>
-
-                <td>${escapeHTML(getCourseName(enrolment.course))}</td>
-
-                <td>${escapeHTML(getAcademicYearName(enrolment.academic_year))}</td>
-
-                <td>
-                    <span class="status-badge ${statusClass}">
-                        ${escapeHTML(status)}
-                    </span>
-                </td>
-
-                <td>${escapeHTML(formatDate(enrolment.enrolled_at))}</td>
-
-                <td><span class="text-muted">—</span></td>
-            </tr>
-        `;
-    }).join("");
-}
-
-// ==========================================
-// ACADEMIC YEARS
-// ==========================================
-
-function displayAcademicYears() {
-    const tableBody = document.getElementById("academicYearsTableBody");
-
-    if (!allAcademicYears.length) {
-        tableBody.innerHTML = `
-            <tr>
-                <td colspan="4" class="empty-state">
-                    No academic year records found.
-                </td>
-            </tr>
-        `;
-
-        return;
-    }
-
-    tableBody.innerHTML = allAcademicYears.map(year => `
-        <tr>
-            <td>
-                <strong>${escapeHTML(year.name)}</strong>
-
-                ${year.is_current
-                    ? '<span class="status-badge active">Current</span>'
-                    : ""}
-            </td>
-
-            <td>${escapeHTML(formatDate(year.start_date))}</td>
-
-            <td>${escapeHTML(formatDate(year.end_date))}</td>
-
-            <td><span class="text-muted">—</span></td>
-        </tr>
-    `).join("");
-}
-
-// ==========================================
-// LOAD ALL ACADEMIC TABLES
-// ==========================================
-
-async function loadAcademicTables() {
-    const requests = [
-        { endpoint: "/departments/", name: "Departments" },
-        { endpoint: "/programmes/", name: "Programmes" },
-        { endpoint: "/courses/", name: "Courses" },
-        { endpoint: "/course-enrolments/", name: "Course Enrolments" },
-        { endpoint: "/academic-years/", name: "Academic Years" },
-        { endpoint: "/profiles/", name: "Profiles" }
-    ];
-
-    const results = await Promise.allSettled(
-        requests.map(request => apiRequest(request.endpoint))
-    );
-
-    const recordArrays = [];
-    const failedTables = [];
-
-    const tableSettings = {
-        "Departments": {
-            id: "departmentsTableBody",
-            columns: 3
+    const endpoints = {
+        students: {
+            url: "/auth/register/",
+            message: "Student account created successfully. Login details have been sent to the student's email address."
         },
-        "Programmes": {
-            id: "programmesTableBody",
-            columns: 4
+        lecturers: {
+            url: "/auth/register/",
+            message: "Lecturer account created successfully. Login details have been sent to the lecturer's email address."
         },
-        "Courses": {
-            id: "coursesTableBody",
-            columns: 5
+        departments: {
+            url: "/departments/",
+            message: "Department added successfully."
         },
-        "Course Enrolments": {
-            id: "enrolmentsTableBody",
-            columns: 6
+        programmes: {
+            url: "/programmes/",
+            message: "Programme added successfully."
         },
-        "Academic Years": {
-            id: "academicYearsTableBody",
-            columns: 4
+        courses: {
+            url: "/courses/",
+            message: "Course added successfully."
+        },
+        enrolments: {
+            url: "/course-enrolments/",
+            message: "Student enrolled successfully."
+        },
+        "academic-years": {
+            url: "/academic-years/",
+            message: "Academic year added successfully."
         }
     };
 
-    results.forEach((result, index) => {
-        if (result.status === "fulfilled") {
-            recordArrays[index] = extractRecords(result.value);
-        } else {
-            recordArrays[index] = [];
+    const configuration = endpoints[activeFormType];
 
-            console.error(
-                `Could not load ${requests[index].name}:`,
-                result.reason
-            );
+    if (!configuration) return;
 
-            if (tableSettings[requests[index].name]) {
-                failedTables.push(requests[index].name);
-            }
-        }
-    });
+    endpoint = configuration.url;
+    successMessage = configuration.message;
 
-    allDepartments = recordArrays[0];
-    allProgrammes = recordArrays[1];
-    allCourses = recordArrays[2];
-    allEnrolments = recordArrays[3];
-    allAcademicYears = recordArrays[4];
-    allProfiles = recordArrays[5];
+    if (activeFormType === "students") {
+        data.role = "student";
+    }
 
-    displayDepartments();
-    displayProgrammes();
-    displayCourses();
-    displayEnrolments();
-    displayAcademicYears();
+    if (activeFormType === "lecturers") {
+        data.role = "lecturer";
+    }
 
-    failedTables.forEach(name => {
-        const settings = tableSettings[name];
+    saveModalButton.disabled = true;
+    saveModalButton.textContent = "Saving...";
 
-        document.getElementById(settings.id).innerHTML = `
-            <tr>
-                <td colspan="${settings.columns}" class="empty-state">
-                    Unable to load ${escapeHTML(name.toLowerCase())}.
-                    Please check your connection and permissions.
-                </td>
-            </tr>
+    try {
+        await apiRequest(endpoint, {
+            method: "POST",
+            body: data
+        });
+
+        closeModal();
+
+        showToast(successMessage);
+
+        await initializeDashboard();
+
+    } catch (error) {
+        showToast(error.message || "The record could not be saved.", "error");
+
+    } finally {
+        saveModalButton.disabled = false;
+        saveModalButton.textContent = "Save Record";
+    }
+});
+
+// --------------------------------------------------
+// OVERVIEW STATISTICS
+// --------------------------------------------------
+
+async function loadOverviewStatistics() {
+    const students = profiles.filter(profile => profile.role === "student");
+    const lecturers = profiles.filter(profile => profile.role === "lecturer");
+
+    updateStatistic("totalStudents", students.length);
+    updateStatistic("totalLecturers", lecturers.length);
+    updateStatistic("totalCourses", courses.length);
+    updateStatistic("totalProgrammes", programmes.length);
+}
+
+// --------------------------------------------------
+// STUDENTS TABLE
+// --------------------------------------------------
+
+function loadStudents() {
+    const tableBody = document.getElementById("studentsTableBody");
+    if (!tableBody) return;
+
+    const students = profiles.filter(profile => profile.role === "student");
+
+    if (!students.length) {
+        tableBody.innerHTML = `
+            <tr><td colspan="7" class="empty-state">No students found.</td></tr>
         `;
-    });
+        return;
+    }
 
-    if (
-        results.some(result => result.status === "rejected")
-    ) {
+    tableBody.innerHTML = students.map(student => `
+        <tr>
+            <td>${escapeHTML(getFullName(student))}</td>
+            <td>${escapeHTML(student.student_id || "—")}</td>
+            <td>${escapeHTML(student.department_name || getDepartmentName(student.department))}</td>
+            <td>${escapeHTML(student.programme_name || getProgrammeName(student.programme))}</td>
+            <td>${student.year_of_study ? `Year ${escapeHTML(student.year_of_study)}` : "—"}</td>
+            <td>
+                <span class="status-badge ${escapeHTML(student.academic_status)}">
+                    ${escapeHTML(student.academic_status)}
+                </span>
+            </td>
+            <td><span class="text-muted">—</span></td>
+        </tr>
+    `).join("");
+}
+
+function filterStudents() {
+    const search = document.getElementById("studentSearch")?.value.toLowerCase() || "";
+    const status = document.getElementById("studentStatusFilter")?.value || "";
+
+    const rows = document.querySelectorAll("#studentsTableBody tr");
+
+    rows.forEach(row => {
+        const matchesSearch = row.textContent.toLowerCase().includes(search);
+        const badge = row.querySelector(".status-badge");
+        const matchesStatus = !status || badge?.textContent.trim() === status;
+
+        row.style.display = matchesSearch && matchesStatus ? "" : "none";
+    });
+}
+
+document.getElementById("studentSearch")?.addEventListener("input", filterStudents);
+document.getElementById("studentStatusFilter")?.addEventListener("change", filterStudents);
+
+// --------------------------------------------------
+// LECTURERS TABLE
+// --------------------------------------------------
+
+function loadLecturers() {
+    const tableBody = document.getElementById("lecturersTableBody");
+    if (!tableBody) return;
+
+    const lecturers = profiles.filter(profile => profile.role === "lecturer");
+
+    if (!lecturers.length) {
+        tableBody.innerHTML = `
+            <tr><td colspan="5" class="empty-state">No lecturers found.</td></tr>
+        `;
+        return;
+    }
+
+    tableBody.innerHTML = lecturers.map(lecturer => `
+        <tr>
+            <td>${escapeHTML(getFullName(lecturer))}</td>
+            <td>${escapeHTML(lecturer.staff_id || "—")}</td>
+            <td>${escapeHTML(lecturer.email || "—")}</td>
+            <td>${escapeHTML(lecturer.department_name || getDepartmentName(lecturer.department))}</td>
+            <td><span class="text-muted">—</span></td>
+        </tr>
+    `).join("");
+}
+
+function filterLecturers() {
+    const search = document.getElementById("lecturerSearch")?.value.toLowerCase() || "";
+
+    document.querySelectorAll("#lecturersTableBody tr").forEach(row => {
+        row.style.display = row.textContent.toLowerCase().includes(search) ? "" : "none";
+    });
+}
+
+document.getElementById("lecturerSearch")?.addEventListener("input", filterLecturers);
+
+// --------------------------------------------------
+// DEPARTMENTS TABLE
+// --------------------------------------------------
+
+function loadDepartments() {
+    const tableBody = document.getElementById("departmentsTableBody");
+    if (!tableBody) return;
+
+    if (!departments.length) {
+        tableBody.innerHTML = `
+            <tr><td colspan="3" class="empty-state">No departments found.</td></tr>
+        `;
+        return;
+    }
+
+    tableBody.innerHTML = departments.map(department => `
+        <tr>
+            <td>${escapeHTML(department.name)}</td>
+            <td>${escapeHTML(department.code)}</td>
+            <td><span class="text-muted">—</span></td>
+        </tr>
+    `).join("");
+}
+
+// --------------------------------------------------
+// PROGRAMMES TABLE
+// --------------------------------------------------
+
+function loadProgrammes() {
+    const tableBody = document.getElementById("programmesTableBody");
+    if (!tableBody) return;
+
+    if (!programmes.length) {
+        tableBody.innerHTML = `
+            <tr><td colspan="4" class="empty-state">No programmes found.</td></tr>
+        `;
+        return;
+    }
+
+    tableBody.innerHTML = programmes.map(programme => `
+        <tr>
+            <td>${escapeHTML(programme.name)}</td>
+            <td>${escapeHTML(getDepartmentName(programme.department))}</td>
+            <td>${escapeHTML(programme.code)}</td>
+            <td><span class="text-muted">—</span></td>
+        </tr>
+    `).join("");
+}
+
+// --------------------------------------------------
+// COURSES TABLE
+// --------------------------------------------------
+
+function loadCourses() {
+    const tableBody = document.getElementById("coursesTableBody");
+    if (!tableBody) return;
+
+    if (!courses.length) {
+        tableBody.innerHTML = `
+            <tr><td colspan="5" class="empty-state">No courses found.</td></tr>
+        `;
+        return;
+    }
+
+    tableBody.innerHTML = courses.map(course => `
+        <tr>
+            <td>${escapeHTML(course.name)}</td>
+            <td>${escapeHTML(course.course_code)}</td>
+            <td>Year ${escapeHTML(course.year_of_study)}</td>
+            <td>${escapeHTML(getLecturerName(course.lecturer))}</td>
+            <td><span class="text-muted">—</span></td>
+        </tr>
+    `).join("");
+}
+
+function filterCourses() {
+    const search = document.getElementById("courseSearch")?.value.toLowerCase() || "";
+
+    document.querySelectorAll("#coursesTableBody tr").forEach(row => {
+        row.style.display = row.textContent.toLowerCase().includes(search) ? "" : "none";
+    });
+}
+
+document.getElementById("courseSearch")?.addEventListener("input", filterCourses);
+
+// --------------------------------------------------
+// ENROLMENTS TABLE
+// --------------------------------------------------
+
+function loadEnrolments() {
+    const tableBody = document.getElementById("enrolmentsTableBody");
+    if (!tableBody) return;
+
+    if (!enrolments.length) {
+        tableBody.innerHTML = `
+            <tr><td colspan="6" class="empty-state">No course enrolments found.</td></tr>
+        `;
+        return;
+    }
+
+    tableBody.innerHTML = enrolments.map(enrolment => `
+        <tr>
+            <td>${escapeHTML(getStudentName(enrolment.student))}</td>
+            <td>${escapeHTML(getCourseName(enrolment.course))}</td>
+            <td>${escapeHTML(getAcademicYearName(enrolment.academic_year))}</td>
+            <td>
+                <span class="status-badge ${escapeHTML(enrolment.status)}">
+                    ${escapeHTML(enrolment.status)}
+                </span>
+            </td>
+            <td>${escapeHTML(formatDate(enrolment.enrolled_at))}</td>
+            <td><span class="text-muted">—</span></td>
+        </tr>
+    `).join("");
+}
+
+function filterEnrolments() {
+    const search = document.getElementById("enrolmentSearch")?.value.toLowerCase() || "";
+    const status = document.getElementById("enrolmentStatusFilter")?.value || "";
+
+    document.querySelectorAll("#enrolmentsTableBody tr").forEach(row => {
+        const matchesSearch = row.textContent.toLowerCase().includes(search);
+        const badge = row.querySelector(".status-badge");
+        const matchesStatus = !status || badge?.textContent.trim() === status;
+
+        row.style.display = matchesSearch && matchesStatus ? "" : "none";
+    });
+}
+
+document.getElementById("enrolmentSearch")?.addEventListener("input", filterEnrolments);
+document.getElementById("enrolmentStatusFilter")?.addEventListener("change", filterEnrolments);
+
+// --------------------------------------------------
+// ACADEMIC YEARS TABLE
+// --------------------------------------------------
+
+function loadAcademicYears() {
+    const tableBody = document.getElementById("academicYearsTableBody");
+    if (!tableBody) return;
+
+    if (!academicYears.length) {
+        tableBody.innerHTML = `
+            <tr><td colspan="4" class="empty-state">No academic years found.</td></tr>
+        `;
+        return;
+    }
+
+    tableBody.innerHTML = academicYears.map(year => `
+        <tr>
+            <td>
+                ${escapeHTML(year.name)}
+                ${year.is_current ? '<span class="status-badge active">Current</span>' : ""}
+            </td>
+            <td>${escapeHTML(formatDate(year.start_date))}</td>
+            <td>${escapeHTML(formatDate(year.end_date))}</td>
+            <td><span class="text-muted">—</span></td>
+        </tr>
+    `).join("");
+}
+
+// --------------------------------------------------
+// LOAD ALL DASHBOARD DATA
+// --------------------------------------------------
+
+async function initializeDashboard() {
+    try {
+        const results = await Promise.all([
+            apiRequest("/profiles/"),
+            apiRequest("/departments/"),
+            apiRequest("/programmes/"),
+            apiRequest("/courses/"),
+            apiRequest("/course-enrolments/"),
+            apiRequest("/academic-years/")
+        ]);
+
+        profiles = extractRecords(results[0]);
+        departments = extractRecords(results[1]);
+        programmes = extractRecords(results[2]);
+        courses = extractRecords(results[3]);
+        enrolments = extractRecords(results[4]);
+        academicYears = extractRecords(results[5]);
+
+        loadOverviewStatistics();
+
+        loadStudents();
+        loadLecturers();
+        loadDepartments();
+        loadProgrammes();
+        loadCourses();
+        loadEnrolments();
+        loadAcademicYears();
+
+        // Keep filters applied after refreshing the data.
+        filterStudents();
+        filterLecturers();
+        filterCourses();
+        filterEnrolments();
+
+    } catch (error) {
         showToast(
-            "Some records could not be loaded",
-            "Please check the failed requests and try again.",
+            error.message || "Unable to load dashboard information.",
             "error"
         );
     }
 }
 
-// ==========================================
+// --------------------------------------------------
 // LOGOUT
-// ==========================================
+// --------------------------------------------------
 
-document.getElementById("logoutButton").addEventListener("click", async () => {
-    const confirmed = window.confirm(
-        "Are you sure you want to sign out of HoSumark?"
-    );
-
-    if (!confirmed) return;
-
+async function logout() {
     try {
         await apiRequest("/auth/logout/", {
             method: "POST"
         });
-
     } catch (error) {
-        console.error("Logout request failed:", error);
-
-    } finally {
-        sessionStorage.removeItem("hosumark_token");
-        sessionStorage.removeItem("hosumark_username");
-        sessionStorage.removeItem("hosumark_role");
-
-        window.location.replace("../index.html");
+        // Local session will still be cleared.
     }
+
+    sessionStorage.removeItem("hosumark_token");
+    sessionStorage.removeItem("hosumark_username");
+    sessionStorage.removeItem("hosumark_role");
+    
+    window.location.href = "../index.html";
+}
+
+document.getElementById("logoutButton")?.addEventListener("click", logout);
+document.getElementById("signOutButton")?.addEventListener("click", logout);
+
+document.querySelectorAll('[data-action="logout"]').forEach(button => {
+    button.addEventListener("click", logout);
 });
 
-// ==========================================
-// DASHBOARD INITIALIZATION
-// ==========================================
-
-async function initializeDashboard() {
-    await Promise.all([
-        loadOverviewStatistics(),
-        loadStudents(),
-        loadLecturers(),
-        loadAcademicTables()
-    ]);
-}
+// --------------------------------------------------
+// START DASHBOARD
+// --------------------------------------------------
 
 initializeDashboard();
