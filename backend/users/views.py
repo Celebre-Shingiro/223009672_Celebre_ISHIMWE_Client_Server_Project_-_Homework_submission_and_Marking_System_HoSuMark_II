@@ -13,6 +13,7 @@ from rest_framework.permissions import (
     IsAdminUser,
     AllowAny,
 )
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework.exceptions import APIException, PermissionDenied
@@ -20,6 +21,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.authtoken.views import ObtainAuthToken
 
 from .models import Profile
+from .permissions import IsActiveAccount
 from .serializers import (
     ProfileSerializer,
     ChangePasswordSerializer,
@@ -39,7 +41,7 @@ class ProfileViewSet(viewsets.ModelViewSet):
         if self.request.user.is_staff or self.request.user.is_superuser:
             return [IsAdminUser()]
 
-        return [IsAuthenticated()]
+        return [IsActiveAccount()]
 
     def get_queryset(self):
         user = self.request.user
@@ -204,6 +206,8 @@ HoSumark Administration
 
 class LoginView(ObtainAuthToken):
     permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'login'
 
     def post(self, request, *args, **kwargs):
         serializer = self.serializer_class(

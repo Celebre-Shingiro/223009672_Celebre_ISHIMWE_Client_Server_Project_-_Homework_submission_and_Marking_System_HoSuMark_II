@@ -1,6 +1,7 @@
 
 from django.db import models
 from django.contrib.auth.models import User
+from rest_framework.authtoken.models import Token
 from academics.models import Department, Programme
 
 class Profile(models.Model):
@@ -64,8 +65,17 @@ class Profile(models.Model):
         default='active'
     )
 
+    must_change_password = models.BooleanField(default=True)
+
     def __str__(self):
         return f"{self.user.username} - {self.role}"
 
-    must_change_password = models.BooleanField(default=True)
+    def save(self, *args, **kwargs):
+        super().save(*args, **kwargs)
+
+        # A suspended or graduated account must not keep a working login
+        # token. The permission classes also check the status on every
+        # request, so this is a second layer of protection.
+        if self.academic_status != 'active':
+            Token.objects.filter(user=self.user).delete()
     

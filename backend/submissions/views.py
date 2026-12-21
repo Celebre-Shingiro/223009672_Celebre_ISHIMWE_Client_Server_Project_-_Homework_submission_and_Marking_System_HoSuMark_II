@@ -1,41 +1,63 @@
-
+import logging
 import uuid
 
-from django.shortcuts import get_object_or_404
+from django.db import IntegrityError, transaction
 from django.utils import timezone
-
 from rest_framework import viewsets, status
-from rest_framework.permissions import BasePermission, SAFE_METHODS
-from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import MultiPartParser, FormParser
+from rest_framework.permissions import BasePermission, SAFE_METHODS
 from rest_framework.response import Response
 
-from users.permissions import HasCompletedFirstLogin
 from academics.models import CourseEnrolment
 from assignments.models import Assignment
-
 from config.storage_service import (
     upload_pdf,
     create_download_url,
     delete_pdf,
 )
+from users.permissions import HasCompletedFirstLogin
 
-from .models import Submission, Mark
-from .serializers import SubmissionSerializer, MarkSerializer
+from .models import Submission, Mark, MarkHistory
+from .serializers import (
+    SubmissionSerializer,
+    MarkSerializer,
+    MarkHistorySerializer,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def remove_from_storage(path):
+    """Delete a PDF, but never let a storage hiccup break the request."""
+    if not path or not path.startswith('submissions/'):
+        return
+
+    try:
+        delete_pdf(path)
+    except Exception:
+        logger.warning('Could not remove %s from storage.', path)
+
+
+def role_of(user):
+    try:
+        return user.profile.role
+    except Exception:
+        return None
 
 
 class SubmissionAccessPermission(BasePermission):
     """Students submit work; students and lecturers view submissions."""
 
     def has_permission(self, request, view):
-        if not HasCompletedFirstLogin().has_permission(request, view):
+        permission = HasCompletedFirstLogin()
+
+        if not permission.has_permission(request, view):
+            self.message = permission.message
             return False
 
-        try:
-            role = request.user.profile.role
-        except Exception:
-            return False
+        role = role_of(request.user)
 
         if role not in ['student', 'lecturer']:
             return False
@@ -53,13 +75,13 @@ class MarkAccessPermission(BasePermission):
     """Students view marks; lecturers manage marks."""
 
     def has_permission(self, request, view):
-        if not HasCompletedFirstLogin().has_permission(request, view):
+        permission = HasCompletedFirstLogin()
+
+        if not permission.has_permission(request, view):
+            self.message = permission.message
             return False
 
-        try:
-            role = request.user.profile.role
-        except Exception:
-            return False
+        role = role_of(request.user)
 
         if role not in ['student', 'lecturer']:
             return False
@@ -82,18 +104,19 @@ class SubmissionViewSet(viewsets.ModelViewSet):
         if not user.is_authenticated:
             return Submission.objects.none()
 
-        try:
-            role = user.profile.role
-        except Exception:
-            return Submission.objects.none()
+        role = role_of(user)
+
+        base = Submission.objects.select_related(
+            'assignment__course',
+            'student',
+            'mark',
+        ).order_by('-submitted_at')
 
         if role == 'student':
-            return Submission.objects.filter(student=user)
+            return base.filter(student=user)
 
         if role == 'lecturer':
-            return Submission.objects.filter(
-                assignment__course__lecturer=user
-            ).distinct()
+            return base.filter(assignment__course__lecturer=user)
 
         return Submission.objects.none()
 
@@ -111,10 +134,20 @@ class SubmissionViewSet(viewsets.ModelViewSet):
                 'file': 'Please upload your completed PDF.'
             })
 
-        assignment = get_object_or_404(
-            Assignment,
-            pk=assignment_id
-        )
+        try:
+            assignment = Assignment.objects.select_related(
+                'course'
+            ).get(pk=assignment_id)
+        except (Assignment.DoesNotExist, ValueError, TypeError):
+            raise ValidationError({
+                'assignment': 'This assignment does not exist.'
+            })
+
+        # Archived assignments are closed to new and replacement work.
+        if assignment.is_archived:
+            raise PermissionDenied(
+                'This assignment is archived and no longer accepts submissions.'
+            )
 
         if assignment.deadline <= timezone.now():
             raise PermissionDenied(
@@ -129,7 +162,8 @@ class SubmissionViewSet(viewsets.ModelViewSet):
 
         if not enrolled:
             raise PermissionDenied(
-                'You can only submit assignments for courses in which you are actively enrolled.'
+                'You can only submit assignments for courses in which '
+                'you are actively enrolled.'
             )
 
         existing_submission = Submission.objects.filter(
@@ -139,7 +173,8 @@ class SubmissionViewSet(viewsets.ModelViewSet):
 
         if existing_submission and hasattr(existing_submission, 'mark'):
             raise PermissionDenied(
-                'This submission has already been marked and cannot be replaced.'
+                'This submission has already been marked '
+                'and cannot be replaced.'
             )
 
         storage_path = (
@@ -152,41 +187,62 @@ class SubmissionViewSet(viewsets.ModelViewSet):
         except ValueError as error:
             raise ValidationError({'file': str(error)})
 
-        if existing_submission:
-            old_path = existing_submission.file_path
+        try:
+            with transaction.atomic():
+                if existing_submission:
+                    old_path = existing_submission.file_path
 
-            existing_submission.file_path = storage_path
-            existing_submission.original_file_name = uploaded_file.name
-            existing_submission.submitted_at = timezone.now()
+                    existing_submission.file_path = storage_path
+                    existing_submission.original_file_name = uploaded_file.name
+                    existing_submission.submitted_at = timezone.now()
+                    existing_submission.save(update_fields=[
+                        'file_path',
+                        'original_file_name',
+                        'submitted_at'
+                    ])
 
-            existing_submission.save(update_fields=[
-                'file_path',
-                'original_file_name',
-                'submitted_at'
-            ])
+                    submission = existing_submission
+                    created = False
+                else:
+                    old_path = None
 
-            # Remove the previous PDF after the new one is saved.
-            if old_path and old_path.startswith('submissions/'):
-                delete_pdf(old_path)
+                    submission = Submission.objects.create(
+                        assignment=assignment,
+                        student=request.user,
+                        file_path=storage_path,
+                        original_file_name=uploaded_file.name
+                    )
 
-            return Response({
-                'message': 'Submission replaced successfully.',
-                'submission': SubmissionSerializer(
-                    existing_submission
-                ).data
-            }, status=status.HTTP_200_OK)
+                    created = True
+        except IntegrityError:
+            # A double click created the row first. Remove the extra upload.
+            remove_from_storage(storage_path)
 
-        submission = Submission.objects.create(
-            assignment=assignment,
-            student=request.user,
-            file_path=storage_path,
-            original_file_name=uploaded_file.name
-        )
+            raise ValidationError(
+                'Your submission is already being saved. '
+                'Please refresh the page.'
+            )
+        except Exception:
+            remove_from_storage(storage_path)
+            raise
+
+        # Remove the previous PDF only after the new one is saved.
+        remove_from_storage(old_path)
+
+        submission = Submission.objects.select_related(
+            'assignment__course', 'student'
+        ).get(pk=submission.pk)
 
         return Response({
-            'message': 'Assignment submitted successfully.',
+            'message': (
+                'Assignment submitted successfully.'
+                if created
+                else 'Submission replaced successfully.'
+            ),
             'submission': SubmissionSerializer(submission).data
-        }, status=status.HTTP_201_CREATED)
+        }, status=(
+            status.HTTP_201_CREATED if created else status.HTTP_200_OK
+        ))
 
     def destroy(self, request, *args, **kwargs):
         submission = self.get_object()
@@ -196,6 +252,11 @@ class SubmissionViewSet(viewsets.ModelViewSet):
                 'You can only delete your own submission.'
             )
 
+        if submission.assignment.is_archived:
+            raise PermissionDenied(
+                'This assignment is archived, so its submissions are locked.'
+            )
+
         if submission.assignment.deadline <= timezone.now():
             raise PermissionDenied(
                 'You cannot delete a submission after the deadline.'
@@ -203,13 +264,13 @@ class SubmissionViewSet(viewsets.ModelViewSet):
 
         if hasattr(submission, 'mark'):
             raise PermissionDenied(
-                'This submission has already been marked and cannot be deleted.'
+                'This submission has already been marked '
+                'and cannot be deleted.'
             )
 
-        if submission.file_path.startswith('submissions/'):
-            delete_pdf(submission.file_path)
-
+        path = submission.file_path
         submission.delete()
+        remove_from_storage(path)
 
         return Response(
             {'message': 'Submission deleted successfully.'},
@@ -225,11 +286,9 @@ class SubmissionViewSet(viewsets.ModelViewSet):
                 'No submission file is available.'
             )
 
-        download_url = create_download_url(submission.file_path)
-
         return Response({
             'file_name': submission.original_file_name,
-            'download_url': download_url
+            'download_url': create_download_url(submission.file_path)
         })
 
 
@@ -238,26 +297,30 @@ class MarkViewSet(viewsets.ModelViewSet):
     serializer_class = MarkSerializer
     permission_classes = [MarkAccessPermission]
 
+    # Marks are never deleted. A wrong mark is corrected with an update,
+    # and every correction is kept in the mark's history.
+    http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+
     def get_queryset(self):
         user = self.request.user
 
         if not user.is_authenticated:
             return Mark.objects.none()
 
-        try:
-            role = user.profile.role
-        except Exception:
-            return Mark.objects.none()
+        role = role_of(user)
+
+        base = Mark.objects.select_related(
+            'submission__assignment__course',
+            'submission__student',
+        ).order_by('-updated_at')
 
         if role == 'student':
-            return Mark.objects.filter(
-                submission__student=user
-            )
+            return base.filter(submission__student=user)
 
         if role == 'lecturer':
-            return Mark.objects.filter(
+            return base.filter(
                 submission__assignment__course__lecturer=user
-            ).distinct()
+            )
 
         return Mark.objects.none()
 
@@ -266,20 +329,47 @@ class MarkViewSet(viewsets.ModelViewSet):
 
         if submission.assignment.course.lecturer_id != self.request.user.id:
             raise PermissionDenied(
-                'You can only mark submissions for courses assigned to you.'
+                'You can only mark submissions for courses '
+                'assigned to you.'
             )
 
         serializer.save(lecturer=self.request.user)
 
     def perform_update(self, serializer):
-        submission = serializer.validated_data.get(
-            'submission',
-            serializer.instance.submission
-        )
+        mark = serializer.instance
 
-        if submission.assignment.course.lecturer_id != self.request.user.id:
+        if mark.submission.assignment.course.lecturer_id != self.request.user.id:
             raise PermissionDenied(
-                'You can only manage marks for submissions in your own courses.'
+                'You can only manage marks for submissions '
+                'in your own courses.'
             )
 
-        serializer.save(lecturer=self.request.user)
+        previous_score = mark.score
+        previous_feedback = mark.feedback
+
+        with transaction.atomic():
+            updated = serializer.save(lecturer=self.request.user)
+
+            if (
+                updated.score != previous_score
+                or updated.feedback != previous_feedback
+            ):
+                MarkHistory.objects.create(
+                    mark=updated,
+                    previous_score=previous_score,
+                    previous_feedback=previous_feedback,
+                    changed_by=self.request.user
+                )
+
+    @action(detail=True, methods=['get'], url_path='history')
+    def mark_history(self, request, pk=None):
+        if role_of(request.user) != 'lecturer':
+            raise PermissionDenied(
+                'Only lecturers can view the history of a mark.'
+            )
+
+        mark = self.get_object()
+
+        return Response(
+            MarkHistorySerializer(mark.history.all(), many=True).data
+        )

@@ -1,0 +1,15 @@
+# HoSumark System - backend dependencies (tested on Python 3.12, which Django 6.1 requires)
+# Install from the project root:  pip install -r requirements.txt
+
+# Web framework and REST API
+Django==6.1.4
+djangorestframework==3.18.3
+django-cors-headers==4.9.0
+
+# Configuration from the .env file and the DATABASE_URL setting
+python-decouple==3.8
+dj-database-url==3.1.2
+
+# Supabase PostgreSQL driver and Supabase Storage client (PDF files)
+psycopg2-binary==2.9.13
+supabase==2.34.3

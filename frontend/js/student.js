@@ -1,1002 +1,527 @@
+/* Student dashboard */
+(function () {
+    "use strict";
 
-const API_BASE_URL = "http://127.0.0.1:8000/api";
+    const H = window.HoSumark;
+    if (!H.requireRole("student")) return;
 
-// =============================================
-// AUTHENTICATION
-// =============================================
+    const {
+        api, esc, list, formatDate, formatDateTime, dueHTML, dueInfo,
+        formatScore, notify, initials
+    } = H;
 
-const token = sessionStorage.getItem("hosumark_token");
-const username = sessionStorage.getItem("hosumark_username");
-const role = sessionStorage.getItem("hosumark_role");
+    const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
-if (!token || role !== "student") {
-    window.location.href = "../index.html";
-}
-
-const headers = {
-    "Authorization": `Token ${token}`
-};
-
-
-// =============================================
-// APPLICATION DATA
-// =============================================
-
-let studentProfile = null;
-let enrolments = [];
-let assignments = [];
-let submissions = [];
-let marks = [];
-
-
-// =============================================
-// DOM ELEMENTS
-// =============================================
-
-const pageTitle = document.getElementById("pageTitle");
-
-const navigationButtons = document.querySelectorAll(".nav-item");
-const dashboardSections = document.querySelectorAll(".dashboard-section");
-
-const logoutButton = document.getElementById("logoutButton");
-
-const studentToast = document.getElementById("studentToast");
-const studentToastTitle = document.getElementById("studentToastTitle");
-const studentToastMessage = document.getElementById("studentToastMessage");
-const closeStudentToast = document.getElementById("closeStudentToast");
-
-let toastTimeout;
-
-
-// =============================================
-// NOTIFICATIONS
-// =============================================
-
-function showNotification(title, message, type = "success") {
-    clearTimeout(toastTimeout);
-
-    studentToastTitle.textContent = title;
-    studentToastMessage.textContent = message;
-
-    studentToast.className = `student-toast show ${type}`;
-
-    toastTimeout = setTimeout(() => {
-        studentToast.classList.remove("show");
-    }, 4500);
-}
-
-closeStudentToast.addEventListener("click", () => {
-    studentToast.classList.remove("show");
-});
-
-
-// =============================================
-// API REQUEST HELPER
-// =============================================
-
-async function apiRequest(endpoint, options = {}) {
-    const requestHeaders = {
-        ...headers,
-        ...(options.headers || {})
+    const state = {
+        profile: null,
+        enrolments: [],
+        assignments: [],
+        submissions: [],
+        marks: []
     };
 
-    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
-        ...options,
-        headers: requestHeaders
-    });
-
-    const contentType = response.headers.get("content-type") || "";
-
-    let data = null;
-
-    if (contentType.includes("application/json")) {
-        data = await response.json();
-    } else {
-        const responseText = await response.text();
-
-        if (!response.ok) {
-            throw new Error(
-                responseText || `Request failed (${response.status}).`
-            );
+    const shell = H.initShell({
+        titles: {
+            overview: "Overview",
+            assignments: "Assignments",
+            submissions: "My submissions",
+            marks: "My marks",
+            courses: "My courses",
+            profile: "My profile"
         }
-
-        throw new Error("The server returned an unexpected response.");
-    }
-
-    if (response.status === 401) {
-        sessionStorage.clear();
-        window.location.href = "../index.html";
-        throw new Error("Your session has expired. Please sign in again.");
-    }
-
-    if (!response.ok) {
-        const message =
-            data.detail ||
-            data.error ||
-            Object.values(data)
-                .flat()
-                .filter(value => typeof value === "string")
-                .join(" ") ||
-            "The requested operation could not be completed.";
-
-        throw new Error(message);
-    }
-
-    return data;
-}
-
-
-// =============================================
-// HANDLE API LIST RESPONSES
-// =============================================
-
-function getList(data) {
-    if (Array.isArray(data)) {
-        return data;
-    }
-
-    if (data && Array.isArray(data.results)) {
-        return data.results;
-    }
-
-    return [];
-}
-
-
-// =============================================
-// DATE FORMATTING
-// =============================================
-
-function formatDate(dateValue) {
-    if (!dateValue) return "Not available";
-
-    const date = new Date(dateValue);
-
-    if (Number.isNaN(date.getTime())) {
-        return "Not available";
-    }
-
-    return date.toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric"
     });
-}
 
-function isDeadlinePassed(deadline) {
-    return new Date() > new Date(deadline);
-}
+    const $ = id => document.getElementById(id);
 
+    // ------------------------------------------------------------------
+    // Derived data
+    // ------------------------------------------------------------------
+    function submissionFor(assignmentId) {
+        return state.submissions.find(item => item.assignment === assignmentId);
+    }
 
-// =============================================
-// TEXT SAFETY
-// =============================================
+    function markFor(submissionId) {
+        return state.marks.find(item => item.submission === submissionId);
+    }
 
-function escapeHTML(value) {
-    return String(value ?? "").replace(/[&<>"']/g, character => {
-        const replacements = {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#039;"
+    function assignmentStatus(assignment) {
+        const submission = submissionFor(assignment.id);
+
+        if (submission) return submission.is_marked ? "marked" : "submitted";
+        return dueInfo(assignment.deadline).state === "late" ? "missed" : "todo";
+    }
+
+    function canHandIn(assignment) {
+        const status = assignmentStatus(assignment);
+        const open = dueInfo(assignment.deadline).state !== "late";
+        return open && (status === "todo" || status === "submitted");
+    }
+
+    function statusBadge(status) {
+        const badges = {
+            todo: '<span class="status-badge">Not handed in</span>',
+            submitted: '<span class="status-badge active">Handed in</span>',
+            marked: '<span class="status-badge completed">Marked</span>',
+            missed: '<span class="status-badge withdrawn">Missed</span>'
         };
-
-        return replacements[character];
-    });
-}
-
-function getFullName(profile) {
-    if (!profile) return username || "Student";
-
-    const firstName = profile.first_name || "";
-    const lastName = profile.last_name || "";
-
-    return `${firstName} ${lastName}`.trim() || username || "Student";
-}
-
-
-// =============================================
-// NAVIGATION
-// =============================================
-
-function showSection(sectionName) {
-    dashboardSections.forEach(section => {
-        section.classList.remove("active");
-    });
-
-    navigationButtons.forEach(button => {
-        button.classList.remove("active");
-    });
-
-    const selectedSection = document.getElementById(
-        `${sectionName}Section`
-    );
-
-    const selectedButton = document.querySelector(
-        `.nav-item[data-section="${sectionName}"]`
-    );
-
-    if (!selectedSection) return;
-
-    selectedSection.classList.add("active");
-
-    if (selectedButton) {
-        selectedButton.classList.add("active");
+        return badges[status];
     }
 
-    const titles = {
-        overview: "Overview",
-        profile: "My Profile",
-        courses: "My Courses",
-        assignments: "Assignments",
-        submissions: "My Submissions",
-        marks: "My Marks"
-    };
+    function empty(title, hint) {
+        return `<div class="empty-state"><strong>${esc(title)}</strong>${esc(hint || "")}</div>`;
+    }
 
-    pageTitle.textContent = titles[sectionName] || "Student Portal";
-}
+    function fullName() {
+        const profile = state.profile || {};
+        return `${profile.first_name || ""} ${profile.last_name || ""}`.trim()
+            || H.session.username || "Student";
+    }
 
-navigationButtons.forEach(button => {
-    button.addEventListener("click", () => {
-        showSection(button.dataset.section);
-    });
-});
+    // ------------------------------------------------------------------
+    // Loading
+    // ------------------------------------------------------------------
+    async function load() {
+        try {
+            const [profiles, enrolments, assignments, submissions, marks] =
+                await Promise.all([
+                    api("/profiles/"),
+                    api("/course-enrolments/"),
+                    api("/assignments/"),
+                    api("/submissions/"),
+                    api("/marks/")
+                ]);
 
-document.querySelectorAll("[data-go]").forEach(button => {
-    button.addEventListener("click", () => {
-        showSection(button.dataset.go);
-    });
-});
+            state.profile = list(profiles)[0] || null;
+            state.enrolments = list(enrolments);
+            state.assignments = list(assignments);
+            state.submissions = list(submissions);
+            state.marks = list(marks);
 
+            if (!state.profile) {
+                throw new Error("Your student profile could not be found.");
+            }
 
-// =============================================
-// LOAD STUDENT DATA
-// =============================================
-
-async function loadStudentData() {
-    try {
-        const [
-            profileData,
-            enrolmentData,
-            assignmentData,
-            submissionData,
-            markData
-        ] = await Promise.all([
-            apiRequest("/profiles/"),
-            apiRequest("/course-enrolments/"),
-            apiRequest("/assignments/"),
-            apiRequest("/submissions/"),
-            apiRequest("/marks/")
-        ]);
-
-        const profiles = getList(profileData);
-
-        if (profiles.length === 0) {
-            throw new Error("Your student profile could not be found.");
+            render();
+        } catch (error) {
+            notify("Could not load your dashboard", error.message, "error");
         }
-
-        studentProfile = profiles[0];
-
-        enrolments = getList(enrolmentData);
-        assignments = getList(assignmentData);
-        submissions = getList(submissionData);
-        marks = getList(markData);
-
-        renderDashboard();
-
-    } catch (error) {
-        console.error("Student dashboard error:", error);
-
-        showNotification(
-            "Dashboard loading failed",
-            error.message,
-            "error"
-        );
-    }
-}
-
-
-// =============================================
-// RENDER COMPLETE DASHBOARD
-// =============================================
-
-function renderDashboard() {
-    renderStudentIdentity();
-    renderStatistics();
-    renderProfile();
-    renderCourses();
-    renderAssignments();
-    renderSubmissionForm();
-    renderSubmissions();
-    renderMarks();
-    renderRecentAssignments();
-    renderRecentActivity();
-}
-
-
-// =============================================
-// STUDENT IDENTITY
-// =============================================
-
-function renderStudentIdentity() {
-    const fullName = getFullName(studentProfile);
-
-    document.getElementById("headerStudentName").textContent = fullName;
-
-    document.getElementById("welcomeStudentName").textContent =
-        `Welcome back, ${fullName}!`;
-
-    document.getElementById("studentAvatar").textContent =
-        fullName.charAt(0).toUpperCase();
-
-}
-
-
-// =============================================
-// STATISTICS
-// =============================================
-
-function renderStatistics() {
-    document.getElementById("totalCourses").textContent =
-        enrolments.filter(item => item.status === "active").length;
-
-    document.getElementById("totalAssignments").textContent =
-        assignments.length;
-
-    document.getElementById("totalSubmissions").textContent =
-        submissions.length;
-
-    document.getElementById("totalMarks").textContent =
-        marks.length;
-}
-
-
-// =============================================
-// STUDENT PROFILE
-// =============================================
-
-function renderProfile() {
-    const profileContent = document.getElementById("profileContent");
-
-    const fields = [
-        ["Student ID", studentProfile.student_id],
-        ["First Name", studentProfile.first_name],
-        ["Last Name", studentProfile.last_name],
-        ["Username", studentProfile.username],
-        ["Email Address", studentProfile.email],
-        ["Department", studentProfile.department_name],
-        ["Programme", studentProfile.programme_name],
-        ["Year of Study", studentProfile.year_of_study
-            ? `Year ${studentProfile.year_of_study}`
-            : "Not assigned"],
-        ["Academic Status", studentProfile.academic_status]
-    ];
-
-    profileContent.innerHTML = `
-        <table class="student-table">
-            <tbody>
-                ${fields.map(([label, value]) => `
-                    <tr>
-                        <th>${escapeHTML(label)}</th>
-                        <td>${escapeHTML(value || "Not available")}</td>
-                    </tr>
-                `).join("")}
-            </tbody>
-        </table>
-    `;
-}
-
-
-// =============================================
-// COURSES
-// =============================================
-
-
-function renderCourses() {
-    const container = document.getElementById("coursesContainer");
-
-    const activeEnrolments = enrolments.filter(
-        item => item.status === "active"
-    );
-
-    if (activeEnrolments.length === 0) {
-        container.innerHTML = `
-            <div class="empty-state">
-                You are not currently enrolled in any courses.
-            </div>
-        `;
-        return;
     }
 
-    container.innerHTML = activeEnrolments.map(item => `
-        <div class="course-card">
-            <h3>${escapeHTML(item.course_name || "Course")}</h3>
-
-            <p>
-                <strong>Course Code:</strong>
-                ${escapeHTML(item.course_code || "Not available")}
-            </p>
-
-            <p>
-                <strong>Year of Study:</strong>
-                ${escapeHTML(item.course_year_of_study || "Not available")}
-            </p>
-
-            <p>
-                <strong>Lecturer:</strong>
-                ${escapeHTML(item.lecturer_name || "Not available")}
-            </p>
-
-            <p>
-                <strong>Academic Year:</strong>
-                ${escapeHTML(item.academic_year_name || item.academic_year)}
-            </p>
-
-            <p>
-                <strong>Enrolment Status:</strong>
-                <span class="status-badge">Active</span>
-            </p>
-        </div>
-    `).join("");
-}
-
-
-
-// =============================================
-// ASSIGNMENTS
-// =============================================
-
-function getAssignmentSubmission(assignmentId) {
-    return submissions.find(
-        item => Number(item.assignment) === Number(assignmentId)
-    );
-}
-
-function renderAssignments() {
-    const container = document.getElementById("assignmentsContainer");
-
-    if (assignments.length === 0) {
-        container.innerHTML = `
-            <div class="empty-state">
-                No assignments are currently available.
-            </div>
-        `;
-        return;
+    function render() {
+        renderIdentity();
+        renderOverview();
+        renderAssignments();
+        renderSubmissionForm();
+        renderSubmissions();
+        renderMarks();
+        renderCourses();
+        renderProfile();
     }
 
-    container.innerHTML = `
-        <div class="dashboard-panel">
-            <table class="student-table">
-                <thead>
-                    <tr>
-                        <th>Assignment</th>
-                        <th>Course ID</th>
-                        <th>Deadline</th>
-                        <th>Submission</th>
-                        <th>Document</th>
-                    </tr>
-                </thead>
+    // ------------------------------------------------------------------
+    // Overview
+    // ------------------------------------------------------------------
+    function renderIdentity() {
+        const name = fullName();
 
-                <tbody>
-                    ${assignments.map(assignment => {
-                        const submission = getAssignmentSubmission(
-                            assignment.id
-                        );
-
-                        const submitted = Boolean(submission);
-
-                        return `
-                            <tr>
-                                <td>
-                                    <strong>${escapeHTML(assignment.title)}</strong>
-                                    <br>
-                                    <small>${escapeHTML(assignment.description)}</small>
-                                </td>
-
-                                <td>${escapeHTML(assignment.course)}</td>
-
-                                <td>${formatDate(assignment.deadline)}</td>
-
-                                <td>
-                                    ${submitted
-                                        ? '<span class="status-badge">Submitted</span>'
-                                        : '<span>Not submitted</span>'
-                                    }
-                                </td>
-
-                                <td>
-                                    ${assignment.pdf_file_path
-                                        ? `<button type="button"
-                                            class="text-button download-assignment"
-                                            data-id="${assignment.id}">
-                                            Download PDF
-                                           </button>`
-                                        : "No document"
-                                    }
-                                </td>
-                            </tr>
-                        `;
-                    }).join("")}
-                </tbody>
-            </table>
-        </div>
-    `;
-
-    document.querySelectorAll(".download-assignment").forEach(button => {
-        button.addEventListener("click", () => {
-            downloadAssignment(button.dataset.id);
-        });
-    });
-}
-
-
-// =============================================
-// ASSIGNMENT PDF DOWNLOAD
-// =============================================
-
-async function downloadAssignment(assignmentId) {
-    try {
-        const data = await apiRequest(
-            `/assignments/${assignmentId}/download-pdf/`
-        );
-
-        const downloadUrl =
-            data.download_url ||
-            data.signed_url ||
-            data.url;
-
-        if (!downloadUrl) {
-            throw new Error("The download link was not returned by the server.");
-        }
-
-        window.open(downloadUrl, "_blank", "noopener");
-
-    } catch (error) {
-        showNotification(
-            "Download failed",
-            error.message,
-            "error"
-        );
-    }
-}
-
-
-// =============================================
-// SUBMISSION FORM
-// =============================================
-
-function renderSubmissionForm() {
-    const select = document.getElementById("submissionAssignment");
-
-    select.innerHTML = `
-        <option value="">Select an assignment</option>
-    `;
-
-    assignments.forEach(assignment => {
-        const existingSubmission = getAssignmentSubmission(assignment.id);
-
-        const deadlinePassed = isDeadlinePassed(assignment.deadline);
-
-        const option = document.createElement("option");
-
-        option.value = assignment.id;
-
-        option.textContent =
-            `${assignment.title} - Course ${assignment.course}`;
-
-        if (deadlinePassed) {
-            option.disabled = true;
-            option.textContent += " (Deadline passed)";
-        }
-
-        if (existingSubmission && marks.some(
-            mark => Number(mark.submission) === Number(existingSubmission.id)
-        )) {
-            option.disabled = true;
-            option.textContent += " (Already marked)";
-        }
-
-        select.appendChild(option);
-    });
-}
-
-
-// =============================================
-// UPLOAD OR REPLACE SUBMISSION
-// =============================================
-
-const submissionForm = document.getElementById("submissionForm");
-
-submissionForm.addEventListener("submit", async event => {
-    event.preventDefault();
-
-    const assignmentId = document.getElementById(
-        "submissionAssignment"
-    ).value;
-
-    const fileInput = document.getElementById("submissionFile");
-    const file = fileInput.files[0];
-
-    const button = document.getElementById("submissionButton");
-
-    if (!assignmentId || !file) {
-        showNotification(
-            "Missing information",
-            "Please select an assignment and a PDF file.",
-            "error"
-        );
-        return;
+        $("headerStudentName").textContent = name;
+        $("headerStudentId").textContent = state.profile.student_id || "Student";
+        $("studentAvatar").textContent = initials(name);
+        $("welcomeStudentName").textContent =
+            `Hello, ${state.profile.first_name || name}`;
     }
 
-    if (!file.name.toLowerCase().endsWith(".pdf")) {
-        showNotification(
-            "Invalid file",
-            "Only PDF files are allowed.",
-            "error"
-        );
-        return;
+    function renderOverview() {
+        const todo = state.assignments
+            .filter(item => assignmentStatus(item) === "todo")
+            .sort((a, b) => new Date(a.deadline) - new Date(b.deadline));
+
+        $("totalCourses").textContent = state.enrolments.length;
+        $("totalTodo").textContent = todo.length;
+        $("totalSubmissions").textContent = state.submissions.length;
+        $("totalMarks").textContent = state.marks.length;
+
+        const next = todo[0];
+
+        $("welcomeSummary").textContent = next
+            ? `Next up: ${next.title} (${next.course_code}). ${dueInfo(next.deadline).label}.`
+            : "Nothing is waiting for you. You are all caught up.";
+
+        $("comingUp").innerHTML = todo.length
+            ? todo.slice(0, 4).map(item => `
+                <div class="activity-item">
+                    <strong>${esc(item.title)}</strong>
+                    <small>${esc(item.course_code)} &middot; ${dueHTML(item.deadline)}</small>
+                </div>
+            `).join("")
+            : empty("All caught up", "New assignments will show here.");
+
+        const latest = [...state.marks]
+            .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
+            .slice(0, 3);
+
+        $("latestMarks").innerHTML = latest.length
+            ? latest.map(mark => `
+                <div class="returned-paper">
+                    <div>
+                        <strong>${esc(mark.assignment_title)}</strong>
+                        <div class="paper-meta">${esc(mark.course_code)}</div>
+                    </div>
+                    ${scoreMark(mark, true)}
+                </div>
+            `).join("")
+            : empty("No marks yet", "Your lecturer's marks will appear here.");
     }
 
-    if (file.size > 20 * 1024 * 1024) {
-        showNotification(
-            "File too large",
-            "Your PDF file must not exceed 20 MB.",
-            "error"
-        );
-        return;
-    }
+    // ------------------------------------------------------------------
+    // Assignments
+    // ------------------------------------------------------------------
+    function renderAssignments() {
+        const container = $("assignmentsContainer");
 
-    const assignment = assignments.find(
-        item => Number(item.id) === Number(assignmentId)
-    );
-
-    if (!assignment || isDeadlinePassed(assignment.deadline)) {
-        showNotification(
-            "Deadline passed",
-            "This assignment can no longer accept submissions.",
-            "error"
-        );
-        return;
-    }
-
-    const existingSubmission = getAssignmentSubmission(assignmentId);
-
-    if (existingSubmission) {
-        const alreadyMarked = marks.some(
-            mark => Number(mark.submission) === Number(existingSubmission.id)
-        );
-
-        if (alreadyMarked) {
-            showNotification(
-                "Submission already marked",
-                "You cannot replace a submission that has already been marked.",
-                "warning"
+        if (!state.assignments.length) {
+            container.innerHTML = empty(
+                "No assignments yet",
+                "When a lecturer sets homework for your courses, it appears here."
             );
             return;
         }
 
-        const confirmed = window.confirm(
-            "You have already submitted this assignment. Do you want to replace your existing submission?"
-        );
+        const rows = state.assignments.map(item => {
+            const description = item.description.length > 150
+                ? `${item.description.slice(0, 150)}...`
+                : item.description;
 
-        if (!confirmed) return;
-    }
+            return `
+                <tr>
+                    <td>
+                        <strong>${esc(item.title)}</strong>
+                        <small>${esc(item.course_code)} &middot; ${esc(item.course_name)}</small>
+                        <small>${esc(description)}</small>
+                        <small>Out of ${esc(formatScore(item.max_score))} marks</small>
+                    </td>
+                    <td>
+                        ${dueHTML(item.deadline)}
+                        <small>${esc(formatDateTime(item.deadline))}</small>
+                    </td>
+                    <td>${statusBadge(assignmentStatus(item))}</td>
+                    <td>
+                        <div class="row-actions">
+                            ${item.has_pdf ? `
+                                <button class="action-button" data-action="brief"
+                                        data-id="${item.id}">Open instructions</button>` : ""}
+                            ${canHandIn(item) ? `
+                                <button class="action-button" data-action="hand-in"
+                                        data-id="${item.id}">
+                                    ${submissionFor(item.id) ? "Replace my PDF" : "Hand in"}
+                                </button>` : ""}
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join("");
 
-    const formData = new FormData();
-
-    formData.append("assignment", assignmentId);
-    formData.append("file", file);
-
-    button.disabled = true;
-    button.textContent = "Uploading...";
-
-    try {
-        await apiRequest("/submissions/", {
-            method: "POST",
-            body: formData
-        });
-
-        fileInput.value = "";
-
-        await loadStudentData();
-
-        showNotification(
-            "Submission successful",
-            "Your assignment has been uploaded successfully.",
-            "success"
-        );
-
-    } catch (error) {
-        showNotification(
-            "Submission failed",
-            error.message,
-            "error"
-        );
-    } finally {
-        button.disabled = false;
-        button.textContent = "Submit Assignment";
-    }
-});
-
-
-// =============================================
-// SUBMISSION HISTORY
-// =============================================
-
-function renderSubmissions() {
-    const container = document.getElementById("submissionHistory");
-
-    if (submissions.length === 0) {
         container.innerHTML = `
-            <div class="empty-state">
-                You have not submitted any assignments yet.
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Assignment</th>
+                            <th>Deadline</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
             </div>
         `;
-        return;
     }
 
-    container.innerHTML = `
-        <table class="student-table">
-            <thead>
-                <tr>
-                    <th>Assignment ID</th>
-                    <th>File Name</th>
-                    <th>Submitted On</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                </tr>
-            </thead>
+    $("assignmentsContainer").addEventListener("click", async event => {
+        const button = event.target.closest("[data-action]");
+        if (!button) return;
 
-            <tbody>
-                ${submissions.map(submission => {
-                    const assignment = assignments.find(
-                        item => Number(item.id) === Number(submission.assignment)
-                    );
+        const id = Number(button.dataset.id);
 
-                    const marked = marks.some(
-                        mark => Number(mark.submission) === Number(submission.id)
-                    );
+        if (button.dataset.action === "brief") {
+            await openPdf(`/assignments/${id}/download-pdf/`, button);
+        }
 
-                    const deadlinePassed = !assignment ||
-                        isDeadlinePassed(assignment.deadline);
-
-                    const canDelete = !marked && !deadlinePassed;
-
-                    return `
-                        <tr>
-                            <td>${escapeHTML(submission.assignment)}</td>
-
-                            <td>${escapeHTML(
-                                submission.original_file_name || "PDF submission"
-                            )}</td>
-
-                            <td>${formatDate(submission.submitted_at)}</td>
-
-                            <td>
-                                ${marked
-                                    ? '<span class="status-badge">Marked</span>'
-                                    : '<span>Awaiting marking</span>'
-                                }
-                            </td>
-
-                            <td>
-                                ${canDelete
-                                    ? `<button
-                                        type="button"
-                                        class="text-button delete-submission"
-                                        data-id="${submission.id}">
-                                        Delete
-                                       </button>`
-                                    : "Not available"
-                                }
-                            </td>
-                        </tr>
-                    `;
-                }).join("")}
-            </tbody>
-        </table>
-    `;
-
-    document.querySelectorAll(".delete-submission").forEach(button => {
-        button.addEventListener("click", () => {
-            deleteSubmission(button.dataset.id);
-        });
+        if (button.dataset.action === "hand-in") {
+            $("submissionAssignment").value = String(id);
+            shell.show("submissions");
+            $("submissionFile").focus();
+        }
     });
-}
 
+    async function openPdf(endpoint, button) {
+        button.disabled = true;
 
-// =============================================
-// DELETE SUBMISSION
-// =============================================
-
-async function deleteSubmission(submissionId) {
-    const confirmed = window.confirm(
-        "Are you sure you want to delete this submission?"
-    );
-
-    if (!confirmed) return;
-
-    try {
-        await apiRequest(`/submissions/${submissionId}/`, {
-            method: "DELETE"
-        });
-
-        await loadStudentData();
-
-        showNotification(
-            "Submission deleted",
-            "Your submission has been deleted successfully.",
-            "success"
-        );
-
-    } catch (error) {
-        showNotification(
-            "Deletion failed",
-            error.message,
-            "error"
-        );
+        try {
+            await H.openPdf(endpoint);
+        } catch (error) {
+            notify("Could not open the file", error.message, "error");
+        } finally {
+            button.disabled = false;
+        }
     }
-}
 
+    // ------------------------------------------------------------------
+    // Hand in
+    // ------------------------------------------------------------------
+    function renderSubmissionForm() {
+        const select = $("submissionAssignment");
+        const previous = select.value;
+        const open = state.assignments.filter(canHandIn);
 
-// =============================================
-// MARKS AND FEEDBACK
-// =============================================
+        select.innerHTML = '<option value="">Choose an assignment</option>' +
+            open.map(item => `
+                <option value="${item.id}">
+                    ${esc(item.course_code)}: ${esc(item.title)}
+                    ${submissionFor(item.id) ? " (replaces your PDF)" : ""}
+                </option>
+            `).join("");
 
-function renderMarks() {
-    const container = document.getElementById("marksContainer");
+        if (previous && open.some(item => String(item.id) === previous)) {
+            select.value = previous;
+        }
 
-    if (marks.length === 0) {
+        $("submissionButton").disabled = open.length === 0;
+    }
+
+    $("submissionForm").addEventListener("submit", async event => {
+        event.preventDefault();
+
+        const assignmentId = $("submissionAssignment").value;
+        const file = $("submissionFile").files[0];
+        const button = $("submissionButton");
+
+        if (!assignmentId || !file) {
+            notify("Missing details", "Choose an assignment and a PDF.", "error");
+            return;
+        }
+
+        if (!/\.pdf$/i.test(file.name)) {
+            notify("PDF only", "Please choose a file that ends in .pdf.", "error");
+            return;
+        }
+
+        if (file.size > MAX_PDF_BYTES) {
+            notify("File too large", "The PDF must be 20 MB or smaller.", "error");
+            return;
+        }
+
+        const body = new FormData();
+        body.append("assignment", assignmentId);
+        body.append("file", file);
+
+        button.disabled = true;
+        button.textContent = "Uploading...";
+
+        try {
+            const data = await api("/submissions/", { method: "POST", body });
+
+            notify("Handed in", data.message || "Your PDF was uploaded.");
+            $("submissionForm").reset();
+            await load();
+        } catch (error) {
+            notify("Could not hand in", error.message, "error");
+        } finally {
+            button.textContent = "Hand in";
+            renderSubmissionForm();
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // Submission history
+    // ------------------------------------------------------------------
+    function canRemove(submission) {
+        const assignment = state.assignments.find(item => item.id === submission.assignment);
+
+        // Archived assignments are not listed, so they are locked.
+        return Boolean(assignment) &&
+            !submission.is_marked &&
+            dueInfo(submission.assignment_deadline).state !== "late";
+    }
+
+    function renderSubmissions() {
+        const container = $("submissionHistory");
+
+        if (!state.submissions.length) {
+            container.innerHTML = empty(
+                "Nothing handed in yet",
+                "Use the form above to upload your first PDF."
+            );
+            return;
+        }
+
+        const rows = state.submissions.map(item => `
+            <tr>
+                <td>
+                    <strong>${esc(item.assignment_title)}</strong>
+                    <small>${esc(item.course_code)}</small>
+                </td>
+                <td>${esc(item.original_file_name || "PDF")}</td>
+                <td>${esc(formatDateTime(item.submitted_at))}</td>
+                <td>${item.is_marked
+                    ? '<span class="status-badge completed">Marked</span>'
+                    : '<span class="status-badge active">Waiting for marking</span>'}
+                </td>
+                <td>
+                    <div class="row-actions">
+                        <button class="action-button" data-action="mine"
+                                data-id="${item.id}">Open my PDF</button>
+                        ${canRemove(item) ? `
+                            <button class="action-button danger" data-action="remove"
+                                    data-id="${item.id}">Remove</button>` : ""}
+                    </div>
+                </td>
+            </tr>
+        `).join("");
+
         container.innerHTML = `
-            <div class="empty-state">
-                No marks have been released yet.
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Assignment</th>
+                            <th>File</th>
+                            <th>Handed in</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows}</tbody>
+                </table>
             </div>
         `;
-        return;
     }
 
-    container.innerHTML = `
-        <div class="dashboard-panel">
-            <table class="student-table">
-                <thead>
-                    <tr>
-                        <th>Submission ID</th>
-                        <th>Score</th>
-                        <th>Feedback</th>
-                        <th>Marked On</th>
-                    </tr>
-                </thead>
+    $("submissionHistory").addEventListener("click", async event => {
+        const button = event.target.closest("[data-action]");
+        if (!button) return;
 
-                <tbody>
-                    ${marks.map(mark => `
-                        <tr>
-                            <td>${escapeHTML(mark.submission)}</td>
+        const id = Number(button.dataset.id);
 
-                            <td>
-                                <strong>${escapeHTML(mark.score)}</strong>
-                            </td>
+        if (button.dataset.action === "mine") {
+            await openPdf(`/submissions/${id}/download/`, button);
+        }
 
-                            <td>${escapeHTML(mark.feedback || "No feedback provided")}</td>
+        if (button.dataset.action === "remove") {
+            const submission = state.submissions.find(item => item.id === id);
 
-                            <td>${formatDate(mark.marked_at)}</td>
-                        </tr>
-                    `).join("")}
-                </tbody>
-            </table>
-        </div>
-    `;
-}
+            const sure = await H.confirm({
+                title: "Remove this submission?",
+                message: `Your PDF for "${submission.assignment_title}" will be deleted. ` +
+                         "You can hand in again until the deadline.",
+                confirmLabel: "Remove it",
+                danger: true
+            });
 
+            if (!sure) return;
 
-// =============================================
-// RECENT ASSIGNMENTS
-// =============================================
+            try {
+                await api(`/submissions/${id}/`, { method: "DELETE" });
+                notify("Removed", "Your submission was deleted.");
+                await load();
+            } catch (error) {
+                notify("Could not remove it", error.message, "error");
+            }
+        }
+    });
 
-function renderRecentAssignments() {
-    const container = document.getElementById("recentAssignments");
-
-    const recent = [...assignments]
-        .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-        .slice(0, 5);
-
-    if (recent.length === 0) {
-        container.textContent = "No recent assignments available.";
-        return;
+    // ------------------------------------------------------------------
+    // Marks: returned papers
+    // ------------------------------------------------------------------
+    function scoreMark(mark, small = false) {
+        return `
+            <div class="score-mark${small ? " small" : ""}"
+                 role="img"
+                 aria-label="Score ${esc(formatScore(mark.score))} out of ${esc(formatScore(mark.max_score))}">
+                <span class="score-value">${esc(formatScore(mark.score))}</span>
+                <span class="score-out">out of ${esc(formatScore(mark.max_score))}</span>
+            </div>
+        `;
     }
 
-    container.innerHTML = `
-        <table class="student-table">
-            <thead>
-                <tr>
-                    <th>Assignment</th>
-                    <th>Deadline</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
+    function renderMarks() {
+        const container = $("marksContainer");
 
-            <tbody>
-                ${recent.map(assignment => `
-                    <tr>
-                        <td>${escapeHTML(assignment.title)}</td>
-                        <td>${formatDate(assignment.deadline)}</td>
-                        <td>
-                            ${getAssignmentSubmission(assignment.id)
-                                ? '<span class="status-badge">Submitted</span>'
-                                : 'Pending'
-                            }
-                        </td>
-                    </tr>
-                `).join("")}
-            </tbody>
-        </table>
-    `;
-}
+        if (!state.marks.length) {
+            container.innerHTML = empty(
+                "No marks yet",
+                "When a lecturer marks your work, it comes back here."
+            );
+            return;
+        }
 
-
-// =============================================
-// RECENT ACTIVITY
-// =============================================
-
-function renderRecentActivity() {
-    const container = document.getElementById("recentActivity");
-
-    const activities = [
-        ...submissions.map(item => ({
-            date: item.submitted_at,
-            message: `Submitted assignment ${item.assignment}`
-        })),
-
-        ...marks.map(item => ({
-            date: item.marked_at,
-            message: `Received a mark for submission ${item.submission}`
-        }))
-    ].sort((a, b) => new Date(b.date) - new Date(a.date));
-
-    const recent = activities.slice(0, 5);
-
-    if (recent.length === 0) {
-        container.textContent = "No recent activity.";
-        return;
+        container.innerHTML = [...state.marks]
+            .sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at))
+            .map(mark => `
+                <article class="returned-paper">
+                    <div>
+                        <h3>${esc(mark.assignment_title)}</h3>
+                        <div class="paper-meta">
+                            ${esc(mark.course_code)} &middot; ${esc(mark.course_name)}
+                            &middot; marked ${esc(formatDate(mark.updated_at))}
+                        </div>
+                        ${mark.feedback
+                            ? `<p class="margin-note">${esc(mark.feedback)}</p>`
+                            : '<p class="margin-note none">No written feedback.</p>'}
+                    </div>
+                    ${scoreMark(mark)}
+                </article>
+            `).join("");
     }
 
-    container.innerHTML = recent.map(activity => `
-        <div style="padding: 12px 0; border-bottom: 1px solid #edf0f5;">
-            <strong>${escapeHTML(activity.message)}</strong>
-            <p style="margin: 5px 0 0; color: #8793a3; font-size: 12px;">
-                ${formatDate(activity.date)}
-            </p>
-        </div>
-    `).join("");
-}
+    // ------------------------------------------------------------------
+    // Courses and profile
+    // ------------------------------------------------------------------
+    function renderCourses() {
+        const container = $("coursesContainer");
 
+        if (!state.enrolments.length) {
+            container.innerHTML = empty(
+                "Not enrolled yet",
+                "The administrator enrols you in your courses."
+            );
+            return;
+        }
 
-// =============================================
-// LOGOUT
-// =============================================
-
-logoutButton.addEventListener("click", async () => {
-    const confirmed = window.confirm(
-        "Are you sure you want to sign out?"
-    );
-
-    if (!confirmed) return;
-
-    try {
-        await apiRequest("/auth/logout/", {
-            method: "POST"
-        });
-    } catch (error) {
-        console.warn("Logout request could not be completed:", error.message);
-    } finally {
-        sessionStorage.clear();
-        window.location.href = "../index.html";
+        container.innerHTML = state.enrolments.map(item => `
+            <article class="course-card">
+                <h3>${esc(item.course_name)}</h3>
+                <p><strong>${esc(item.course_code)}</strong></p>
+                <p>Lecturer: ${esc(item.lecturer_name || "Not assigned")}</p>
+                <p>${esc(item.academic_year_name || "")}</p>
+                <p><span class="status-badge ${esc(item.status)}">${esc(item.status)}</span></p>
+            </article>
+        `).join("");
     }
-});
 
+    function renderProfile() {
+        const profile = state.profile;
 
-// =============================================
-// INITIALIZE DASHBOARD
-// =============================================
+        const rows = [
+            ["Student ID", profile.student_id],
+            ["Name", fullName()],
+            ["Username", profile.username],
+            ["Email", profile.email],
+            ["Department", profile.department_name],
+            ["Programme", profile.programme_name],
+            ["Year of study", profile.year_of_study ? `Year ${profile.year_of_study}` : ""],
+            ["Account status", profile.academic_status]
+        ];
 
-loadStudentData();
+        $("profileContent").innerHTML = rows.map(([label, value]) => `
+            <div class="profile-item">
+                <span>${esc(label)}</span>
+                <strong>${esc(value || "Not set")}</strong>
+            </div>
+        `).join("");
+    }
+
+    H.bindPasswordForm($("passwordForm"));
+    load();
+})();

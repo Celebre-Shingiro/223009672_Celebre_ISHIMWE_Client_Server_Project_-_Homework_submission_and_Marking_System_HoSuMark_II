@@ -1,5 +1,5 @@
 
-from config.supabase_storage import supabase
+from config.supabase_storage import get_supabase
 
 
 BUCKET_NAME = "hosumark-documents"
@@ -46,7 +46,7 @@ def upload_pdf(uploaded_file, storage_path):
     uploaded_file.seek(0)
     file_content = uploaded_file.read()
 
-    response = supabase.storage.from_(BUCKET_NAME).upload(
+    response = get_supabase().storage.from_(BUCKET_NAME).upload(
         path=storage_path,
         file=file_content,
         file_options={
@@ -63,7 +63,7 @@ def create_download_url(storage_path):
     Generate a temporary private download URL.
     """
 
-    response = supabase.storage.from_(BUCKET_NAME).create_signed_url(
+    response = get_supabase().storage.from_(BUCKET_NAME).create_signed_url(
         storage_path,
         SIGNED_URL_EXPIRY,
         {"download": True}
@@ -91,6 +91,6 @@ def delete_pdf(storage_path):
     ):
         raise ValueError("Invalid storage path.")
 
-    return supabase.storage.from_(BUCKET_NAME).remove(
+    return get_supabase().storage.from_(BUCKET_NAME).remove(
         [storage_path]
     )

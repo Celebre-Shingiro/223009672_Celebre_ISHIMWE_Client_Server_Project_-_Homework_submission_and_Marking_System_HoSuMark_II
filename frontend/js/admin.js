@@ -1,5 +1,5 @@
 
-const API_BASE = "http://127.0.0.1:8000/api";
+const API_BASE = window.HOSUMARK_CONFIG.apiBase;
 
 const token = sessionStorage.getItem("hosumark_token");
 const currentRole = sessionStorage.getItem("hosumark_role");
@@ -750,7 +750,7 @@ function loadStudents() {
                     ${escapeHTML(student.academic_status)}
                 </span>
             </td>
-            <td><span class="text-muted">—</span></td>
+            <td>${rowActions('profiles', student, getFullName(student))}</td>
         </tr>
     `).join("");
 }
@@ -796,7 +796,7 @@ function loadLecturers() {
             <td>${escapeHTML(lecturer.staff_id || "—")}</td>
             <td>${escapeHTML(lecturer.email || "—")}</td>
             <td>${escapeHTML(lecturer.department_name || getDepartmentName(lecturer.department))}</td>
-            <td><span class="text-muted">—</span></td>
+            <td>${rowActions('profiles', lecturer, getFullName(lecturer))}</td>
         </tr>
     `).join("");
 }
@@ -830,7 +830,7 @@ function loadDepartments() {
         <tr>
             <td>${escapeHTML(department.name)}</td>
             <td>${escapeHTML(department.code)}</td>
-            <td><span class="text-muted">—</span></td>
+            <td>${rowActions('departments', department, department.name)}</td>
         </tr>
     `).join("");
 }
@@ -855,7 +855,7 @@ function loadProgrammes() {
             <td>${escapeHTML(programme.name)}</td>
             <td>${escapeHTML(getDepartmentName(programme.department))}</td>
             <td>${escapeHTML(programme.code)}</td>
-            <td><span class="text-muted">—</span></td>
+            <td>${rowActions('programmes', programme, programme.name)}</td>
         </tr>
     `).join("");
 }
@@ -881,7 +881,7 @@ function loadCourses() {
             <td>${escapeHTML(course.course_code)}</td>
             <td>Year ${escapeHTML(course.year_of_study)}</td>
             <td>${escapeHTML(getLecturerName(course.lecturer))}</td>
-            <td><span class="text-muted">—</span></td>
+            <td>${rowActions('courses', course, course.course_code)}</td>
         </tr>
     `).join("");
 }
@@ -922,7 +922,7 @@ function loadEnrolments() {
                 </span>
             </td>
             <td>${escapeHTML(formatDate(enrolment.enrolled_at))}</td>
-            <td><span class="text-muted">—</span></td>
+            <td>${rowActions('course-enrolments', enrolment, getStudentName(enrolment.student) + ' in ' + getCourseName(enrolment.course))}</td>
         </tr>
     `).join("");
 }
@@ -966,7 +966,7 @@ function loadAcademicYears() {
             </td>
             <td>${escapeHTML(formatDate(year.start_date))}</td>
             <td>${escapeHTML(formatDate(year.end_date))}</td>
-            <td><span class="text-muted">—</span></td>
+            <td>${rowActions('academic-years', year, year.name)}</td>
         </tr>
     `).join("");
 }
@@ -1042,6 +1042,135 @@ document.getElementById("signOutButton")?.addEventListener("click", logout);
 
 document.querySelectorAll('[data-action="logout"]').forEach(button => {
     button.addEventListener("click", logout);
+});
+
+
+// --------------------------------------------------
+// ROW ACTIONS (suspend, reactivate, withdraw, remove)
+// --------------------------------------------------
+function rowActions(kind, record, label) {
+    const attributes = `data-kind="${kind}" data-id="${record.id}" data-label="${escapeHTML(label)}"`;
+    const buttons = [];
+
+    const button = (action, text, danger = false, value = "") =>
+        `<button type="button" class="action-button${danger ? " danger" : ""}"
+                 data-admin-action="${action}" data-value="${value}" ${attributes}>${text}</button>`;
+
+    if (kind === "profiles") {
+        if (record.academic_status === "active") {
+            buttons.push(button("status", "Suspend", true, "suspended"));
+
+            if (record.role === "student") {
+                buttons.push(button("status", "Mark graduated", false, "graduated"));
+            }
+        } else {
+            buttons.push(button("status", "Reactivate", false, "active"));
+        }
+    }
+
+    if (kind === "course-enrolments") {
+        buttons.push(
+            record.status === "active"
+                ? button("enrolment-status", "Withdraw", false, "withdrawn")
+                : button("enrolment-status", "Restore", false, "active")
+        );
+    }
+
+    if (kind === "academic-years" && !record.is_current) {
+        buttons.push(button("make-current", "Make current"));
+    }
+
+    if (kind !== "profiles") {
+        buttons.push(button("remove", "Remove", true));
+    }
+
+    return `<div class="row-actions">${buttons.join("")}</div>`;
+}
+
+document.addEventListener("click", async event => {
+    const button = event.target.closest("[data-admin-action]");
+
+    if (!button) return;
+
+    const { adminAction: action, kind, id, label, value } = button.dataset;
+    const endpoint = `/${kind}/${id}/`;
+
+    try {
+        if (action === "status") {
+            if (value !== "active") {
+                const sure = await HoSumark.confirm({
+                    title: value === "suspended" ? "Suspend this account?" : "Mark as graduated?",
+                    message: `${label} will be signed out and cannot use HoSumark until you reactivate the account.`,
+                    confirmLabel: value === "suspended" ? "Suspend" : "Mark graduated",
+                    danger: value === "suspended"
+                });
+
+                if (!sure) return;
+            }
+
+            button.disabled = true;
+            await apiRequest(endpoint, { method: "PATCH", body: { academic_status: value } });
+            showToast(`${label} is now ${value}.`);
+        }
+
+        if (action === "enrolment-status") {
+            button.disabled = true;
+            await apiRequest(endpoint, { method: "PATCH", body: { status: value } });
+            showToast(`Enrolment is now ${value}.`);
+        }
+
+        if (action === "make-current") {
+            button.disabled = true;
+
+            const previous = academicYears.find(year => year.is_current);
+
+            if (previous) {
+                await apiRequest(`/academic-years/${previous.id}/`, {
+                    method: "PATCH",
+                    body: { is_current: false }
+                });
+            }
+
+            await apiRequest(endpoint, { method: "PATCH", body: { is_current: true } });
+            showToast(`${label} is now the current academic year.`);
+        }
+
+        if (action === "remove") {
+            const sure = await HoSumark.confirm({
+                title: "Remove this record?",
+                message: `"${label}" will be removed. If other records depend on it, it will be kept and you will be told why.`,
+                confirmLabel: "Remove",
+                danger: true
+            });
+
+            if (!sure) return;
+
+            button.disabled = true;
+            await apiRequest(endpoint, { method: "DELETE" });
+            showToast("The record was removed.");
+        }
+
+        await initializeDashboard();
+    } catch (error) {
+        showToast(error.message, "error");
+        button.disabled = false;
+    }
+});
+
+// Mobile menu
+document.getElementById("sidebarToggle")?.addEventListener("click", event => {
+    event.stopPropagation();
+    document.getElementById("sidebar")?.classList.toggle("open");
+});
+
+document.addEventListener("click", event => {
+    if (!event.target.closest("#sidebar") && !event.target.closest("#sidebarToggle")) {
+        document.getElementById("sidebar")?.classList.remove("open");
+    }
+
+    if (event.target.closest("#sidebar .nav-item")) {
+        document.getElementById("sidebar")?.classList.remove("open");
+    }
 });
 
 // --------------------------------------------------

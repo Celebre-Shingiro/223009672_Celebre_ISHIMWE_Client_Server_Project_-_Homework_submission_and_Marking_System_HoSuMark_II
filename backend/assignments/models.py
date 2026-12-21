@@ -1,6 +1,6 @@
-
-from django.db import models
 from django.contrib.auth.models import User
+from django.core.validators import MinValueValidator
+from django.db import models
 
 
 YEAR_CHOICES = [
@@ -23,9 +23,12 @@ class Course(models.Model):
         choices=YEAR_CHOICES
     )
 
+    # PROTECT: a lecturer who still has courses cannot be deleted by
+    # accident, which would otherwise wipe every assignment, submission
+    # and mark below them.
     lecturer = models.ForeignKey(
         User,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='teaching_courses'
     )
 
@@ -36,21 +39,27 @@ class Course(models.Model):
 class Assignment(models.Model):
     course = models.ForeignKey(
         Course,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='assignments'
     )
 
     lecturer = models.ForeignKey(
         User,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name='created_assignments'
     )
 
     title = models.CharField(max_length=200)
-
     description = models.TextField()
-
     deadline = models.DateTimeField()
+
+    # The highest score a student can be given for this assignment.
+    max_score = models.DecimalField(
+        max_digits=6,
+        decimal_places=2,
+        default=100,
+        validators=[MinValueValidator(1)]
+    )
 
     pdf_file_path = models.CharField(
         max_length=500,
@@ -65,10 +74,7 @@ class Assignment(models.Model):
     )
 
     is_archived = models.BooleanField(default=False)
-
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
         return self.title
-
-

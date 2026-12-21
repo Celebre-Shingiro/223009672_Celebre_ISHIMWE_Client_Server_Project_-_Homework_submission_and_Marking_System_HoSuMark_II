@@ -1,5 +1,8 @@
 
+import logging
 import uuid
+
+from django.db.models import Count
 
 from rest_framework import viewsets
 from rest_framework.permissions import IsAdminUser, BasePermission
@@ -22,6 +25,9 @@ from config.storage_service import (
     create_download_url,
     delete_pdf,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 class IsLecturerOrStudent(BasePermission):
@@ -129,7 +135,9 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         if role == 'lecturer':
             return Assignment.objects.filter(
                 course__lecturer=user
-            ).distinct()
+            ).select_related('course').annotate(
+                submission_total=Count('submission')
+            ).order_by('-created_at')
 
         if role == 'student':
             enrolled_courses = CourseEnrolment.objects.filter(
@@ -140,7 +148,7 @@ class AssignmentViewSet(viewsets.ModelViewSet):
             return Assignment.objects.filter(
                 course_id__in=enrolled_courses,
                 is_archived=False
-            ).distinct()
+            ).select_related('course').order_by('deadline')
 
         return Assignment.objects.none()
 
@@ -278,7 +286,13 @@ class AssignmentViewSet(viewsets.ModelViewSet):
                 'This assignment does not have a PDF.'
             )
 
-        delete_pdf(assignment.pdf_file_path)
+        try:
+            delete_pdf(assignment.pdf_file_path)
+        except Exception:
+            logger.warning(
+                'Could not remove %s from storage.',
+                assignment.pdf_file_path
+            )
 
         assignment.pdf_file_path = None
         assignment.pdf_original_name = None
@@ -323,10 +337,14 @@ class AssignmentViewSet(viewsets.ModelViewSet):
                 'This assignment has student submissions and cannot be permanently deleted. Archive it instead.'
             )
 
-        if assignment.pdf_file_path:
-            delete_pdf(assignment.pdf_file_path)
-
+        pdf_path = assignment.pdf_file_path
         assignment.delete()
+
+        if pdf_path:
+            try:
+                delete_pdf(pdf_path)
+            except Exception:
+                logger.warning('Could not remove %s from storage.', pdf_path)
 
         return Response({
             'message': 'Assignment permanently deleted successfully.'

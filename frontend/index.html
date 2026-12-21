@@ -1,18 +1,17 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#101d35">
-    <title>HoSumark | Sign In</title>
-    <link rel="stylesheet" href="css/style.css">
+    <meta name="theme-color" content="#0B0B0B">
+    <title>Sign in | HoSumark</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/hosumark.css">
 </head>
-
 <body>
-
     <main class="page-container">
-
         <section class="login-layout">
 
             <div class="brand-panel">
@@ -22,205 +21,107 @@
                 </div>
 
                 <div class="brand-content">
-                    <span class="eyebrow">ACADEMIC MANAGEMENT PLATFORM</span>
-                    <h1>Learning, submitting and marking made simpler.</h1>
+                    <h1>Hand it in. Get it back marked.</h1>
                     <p>
-                        A central platform connecting students, lecturers
-                        and administrators through a smarter academic workflow.
+                        Students submit PDF homework before the deadline.
+                        Lecturers mark it and write feedback.
+                        Everything stays in one place.
                     </p>
+
+                    <div class="sample-paper" aria-hidden="true">
+                        <b>Homework 2</b>
+                        <span>Clear argument.</span>
+                        <span>Check your sources.</span>
+                        <div class="score-mark">
+                            <span class="score-value">46</span>
+                            <span class="score-out">out of 50</span>
+                        </div>
+                    </div>
                 </div>
 
                 <div class="brand-footer">
-                    <span>Homework Submission &amp; Marking System</span>
-                    <span>© 2026 HoSumark</span>
+                    <span>Homework Submission and Marking System</span>
+                    <span>&copy; 2026 HoSumark</span>
                 </div>
             </div>
 
             <div class="form-panel">
-
-                <div class="mobile-brand brand">
+                <div class="mobile-brand">
                     <div class="brand-mark">H</div>
                     <span>HoSumark</span>
                 </div>
 
-                <!-- LOGIN FORM -->
+                <!-- Sign in -->
                 <section id="loginSection" class="form-section">
-
                     <div class="form-heading">
-                        <span class="eyebrow">WELCOME BACK</span>
-                        <h2>Sign in to your account</h2>
-                        <p>Enter your account details to continue.</p>
+                        <h2>Sign in</h2>
+                        <p>Use the username and password from your institution.</p>
                     </div>
 
                     <form id="loginForm">
-
                         <div class="form-group">
                             <label for="username">Username</label>
-                            <input
-                                type="text"
-                                id="username"
-                                name="username"
-                                placeholder="Enter your username"
-                                autocomplete="username"
-                                required
-                            >
+                            <input type="text" id="username" name="username"
+                                   autocomplete="username" required>
                         </div>
 
                         <div class="form-group">
                             <label for="password">Password</label>
-
                             <div class="password-wrapper">
-                                <input
-                                    type="password"
-                                    id="password"
-                                    name="password"
-                                    placeholder="Enter your password"
-                                    autocomplete="current-password"
-                                    required
-                                >
-
-                                <button
-                                    type="button"
-                                    class="password-toggle"
-                                    id="togglePassword"
-                                >
-                                    Show
-                                </button>
+                                <input type="password" id="password" name="password"
+                                       autocomplete="current-password" required>
+                                <button type="button" class="password-toggle"
+                                        id="togglePassword"
+                                        aria-label="Show or hide password">Show</button>
                             </div>
                         </div>
 
-                        <button
-                            type="submit"
-                            class="primary-button"
-                            id="loginButton"
-                        >
-                            Sign In
+                        <button type="submit" class="primary-button" id="loginButton">
+                            Sign in
                         </button>
-
                     </form>
 
                     <p class="security-note">
-                        Your account is managed by your institution.
-                        Contact your administrator if you need assistance.
+                        Forgot your password? Ask your administrator to reset it.
                     </p>
-
                 </section>
 
-                <!-- FIRST LOGIN PASSWORD CHANGE -->
+                <!-- First sign-in: replace the temporary password -->
                 <section id="passwordSection" class="form-section hidden">
-
                     <div class="form-heading">
-                        <span class="eyebrow">ACCOUNT SECURITY</span>
-                        <h2>Create a new password</h2>
+                        <h2>Choose your own password</h2>
                         <p>
-                            Before continuing, you must change your
-                            temporary password.
+                            You signed in with a temporary password.
+                            Replace it to continue.
                         </p>
                     </div>
 
                     <form id="passwordForm">
-
                         <div class="form-group">
                             <label for="newPassword">New password</label>
-                            <input
-                                type="password"
-                                id="newPassword"
-                                placeholder="Enter your new password"
-                                autocomplete="new-password"
-                                minlength="8"
-                                required
-                            >
+                            <input type="password" id="newPassword"
+                                   autocomplete="new-password" minlength="8" required>
+                            <small>At least 8 characters.</small>
                         </div>
 
                         <div class="form-group">
-                            <label for="confirmPassword">Confirm new password</label>
-                            <input
-                                type="password"
-                                id="confirmPassword"
-                                placeholder="Confirm your new password"
-                                autocomplete="new-password"
-                                minlength="8"
-                                required
-                            >
+                            <label for="confirmPassword">Type it again</label>
+                            <input type="password" id="confirmPassword"
+                                   autocomplete="new-password" minlength="8" required>
                         </div>
 
-                        <button
-                            type="submit"
-                            class="primary-button"
-                            id="changePasswordButton"
-                        >
-                            Update Password
+                        <button type="submit" class="primary-button" id="changePasswordButton">
+                            Save password
                         </button>
-
                     </form>
-
-                    <p class="security-note">
-                        Choose a strong password that you have not used before.
-                    </p>
-
                 </section>
-
-                <!-- SUCCESS / TEMPORARY WELCOME SCREEN -->
-                <section id="welcomeSection" class="form-section hidden">
-
-                    <div class="success-indicator">
-                        <span></span>
-                    </div>
-
-                    <div class="form-heading">
-                        <span class="eyebrow">AUTHENTICATION COMPLETE</span>
-                        <h2 id="welcomeTitle">Welcome to HoSumark</h2>
-                        <p id="welcomeMessage">
-                            You have successfully signed in.
-                        </p>
-                    </div>
-
-                    <div class="account-summary">
-                        <span>ACCOUNT</span>
-                        <strong id="welcomeUsername"></strong>
-
-                        <span>ROLE</span>
-                        <strong id="welcomeRole"></strong>
-                    </div>
-
-                    <p class="security-note">
-                        Your account is authenticated.
-                        Your role-specific dashboard will be available here.
-                    </p>
-
-                </section>
-
             </div>
 
         </section>
-
     </main>
 
-    <!-- NOTIFICATION POPUP -->
-    <div
-        id="toast"
-        class="toast"
-        role="status"
-        aria-live="polite"
-    >
-        <div class="toast-indicator"></div>
-
-        <div class="toast-content">
-            <strong id="toastTitle"></strong>
-            <p id="toastMessage"></p>
-        </div>
-
-        <button
-            type="button"
-            id="closeToast"
-            class="toast-close"
-            aria-label="Close notification"
-        >
-            ×
-        </button>
-    </div>
-
-    <script src="js/app.js?v=3"></script>
-
+    <script src="js/config.js"></script>
+    <script src="js/common.js"></script>
+    <script src="js/app.js"></script>
 </body>
 </html>

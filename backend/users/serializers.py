@@ -48,6 +48,21 @@ class ProfileSerializer(serializers.ModelSerializer):
 
 
 class ChangePasswordSerializer(serializers.Serializer):
+    """
+    Change the signed-in user's password.
+
+    * First login (temporary password): the current password is not asked
+      for, because the person has just typed it to sign in.
+    * Any later change: the current password is required, so a stolen
+      or left-open session cannot be used to take over the account.
+    """
+
+    current_password = serializers.CharField(
+        write_only=True,
+        required=False,
+        allow_blank=True
+    )
+
     new_password = serializers.CharField(
         write_only=True,
         min_length=8
@@ -58,14 +73,38 @@ class ChangePasswordSerializer(serializers.Serializer):
     )
 
     def validate(self, attrs):
+        user = self.context['request'].user
+
         if attrs['new_password'] != attrs['confirm_password']:
             raise serializers.ValidationError({
                 'confirm_password': 'The passwords do not match.'
             })
 
-        user = self.context['request'].user
-        validate_password(attrs['new_password'], user=user)
+        profile = getattr(user, 'profile', None)
+        first_login = bool(profile and profile.must_change_password)
 
+        if not first_login:
+            current = attrs.get('current_password', '')
+
+            if not current:
+                raise serializers.ValidationError({
+                    'current_password': 'Enter your current password.'
+                })
+
+            if not user.check_password(current):
+                raise serializers.ValidationError({
+                    'current_password': 'The current password is incorrect.'
+                })
+
+        if user.check_password(attrs['new_password']):
+            raise serializers.ValidationError({
+                'new_password': (
+                    'Choose a password that is different '
+                    'from your current one.'
+                )
+            })
+
+        validate_password(attrs['new_password'], user=user)
         return attrs
 
 

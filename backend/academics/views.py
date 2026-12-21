@@ -1,7 +1,9 @@
 
 from rest_framework import viewsets
-from rest_framework.permissions import IsAdminUser, IsAuthenticated
+from rest_framework.permissions import IsAdminUser
 from rest_framework.exceptions import PermissionDenied
+
+from users.permissions import IsActiveAccount
 
 from .models import Department, Programme, AcademicYear, CourseEnrolment
 from .serializers import (
@@ -43,7 +45,7 @@ class CourseEnrolmentViewSet(viewsets.ModelViewSet):
         if self.request.user.is_staff or self.request.user.is_superuser:
             return [IsAdminUser()]
 
-        return [IsAuthenticated()]
+        return [IsActiveAccount()]
 
     def get_queryset(self):
         user = self.request.user

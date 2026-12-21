@@ -6,7 +6,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#14243d">
     <title>HoSumark | Administrator Dashboard</title>
-    <link rel="stylesheet" href="../css/admin.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/hosumark.css">
 </head>
 
 <body>
@@ -24,51 +27,43 @@
             </div>
         </div>
 
-        <div class="sidebar-label">MAIN MENU</div>
+        <div class="sidebar-label">Main</div>
 
         <nav class="sidebar-nav">
 
             <button class="nav-item active" data-section="overview">
-                <span class="nav-icon">OV</span>
                 <span>Overview</span>
             </button>
 
-            <div class="sidebar-label">USER MANAGEMENT</div>
+            <div class="sidebar-label">People</div>
 
             <button class="nav-item" data-section="students">
-                <span class="nav-icon">ST</span>
                 <span>Students</span>
             </button>
 
             <button class="nav-item" data-section="lecturers">
-                <span class="nav-icon">LE</span>
                 <span>Lecturers</span>
             </button>
 
-            <div class="sidebar-label">ACADEMIC MANAGEMENT</div>
+            <div class="sidebar-label">Academic setup</div>
 
             <button class="nav-item" data-section="departments">
-                <span class="nav-icon">DP</span>
                 <span>Departments</span>
             </button>
 
             <button class="nav-item" data-section="programmes">
-                <span class="nav-icon">PR</span>
                 <span>Programmes</span>
             </button>
 
             <button class="nav-item" data-section="courses">
-                <span class="nav-icon">CR</span>
                 <span>Courses</span>
             </button>
 
             <button class="nav-item" data-section="enrolments">
-                <span class="nav-icon">EN</span>
                 <span>Course Enrolments</span>
             </button>
 
             <button class="nav-item" data-section="academic-years">
-                <span class="nav-icon">AY</span>
                 <span>Academic Years</span>
             </button>
 
@@ -99,7 +94,7 @@
         <header class="topbar">
 
             <div class="topbar-left">
-                <button class="menu-toggle" id="menuToggle" aria-label="Toggle menu">
+                <button class="menu-toggle sidebar-toggle" id="sidebarToggle" aria-label="Toggle menu">
                     <span></span>
                     <span></span>
                     <span></span>
@@ -135,7 +130,6 @@
 
                 <div class="welcome-banner">
                     <div>
-                        <span class="eyebrow">ADMINISTRATOR WORKSPACE</span>
                         <h2>Welcome back, <span id="welcomeUsername">Administrator</span></h2>
                         <p>Manage your academic community and keep HoSumark running smoothly.</p>
                     </div>
@@ -621,6 +615,8 @@
 </div>
 
 
+<script src="../js/config.js"></script>
+<script src="../js/common.js"></script>
 <script src="../js/admin.js"></script>
 
 </body>
