@@ -1,13 +1,12 @@
 
 import logging
-import secrets
 
 from django.contrib.auth.models import User
-from django.core.mail import send_mail
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils.text import slugify
 
 from rest_framework import viewsets, status
+from rest_framework.decorators import action
 from rest_framework.permissions import (
     IsAuthenticated,
     IsAdminUser,
@@ -31,13 +30,13 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
-class EmailDeliveryUnavailable(APIException):
-    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+class RegistrationConflict(APIException):
+    status_code = status.HTTP_409_CONFLICT
     default_detail = (
-        'Account registration could not send the login email. '
-        'Please check the email configuration and try again.'
+        'A registration with these details already exists. '
+        'Check the identifiers and try again.'
     )
-    default_code = 'email_delivery_unavailable'
+    default_code = 'registration_conflict'
 
 
 class ProfileViewSet(viewsets.ModelViewSet):
@@ -47,6 +46,9 @@ class ProfileViewSet(viewsets.ModelViewSet):
     serializer_class = ProfileSerializer
 
     def get_permissions(self):
+        if getattr(self, 'action', None) == 'approve':
+            return [IsAdminUser()]
+
         if self.request.user.is_staff or self.request.user.is_superuser:
             return [IsAdminUser()]
 
@@ -92,9 +94,31 @@ class ProfileViewSet(viewsets.ModelViewSet):
             )
         return super().destroy(request, *args, **kwargs)
 
+    @action(
+        detail=True,
+        methods=['post'],
+        permission_classes=[IsAdminUser],
+    )
+    def approve(self, request, pk=None):
+        profile = self.get_object()
+        if profile.user.is_active:
+            return Response(
+                {'message': 'This account has already been approved.'},
+                status=status.HTTP_200_OK
+            )
+
+        profile.user.is_active = True
+        profile.user.save(update_fields=['is_active'])
+        return Response(
+            {'message': 'Account approved successfully.'},
+            status=status.HTTP_200_OK
+        )
+
 
 class RegisterUserView(APIView):
-    permission_classes = [IsAdminUser]
+    permission_classes = [AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'register'
 
     def generate_username(self, first_name, last_name):
         base = slugify(
@@ -120,7 +144,6 @@ class RegisterUserView(APIView):
 
         data = serializer.validated_data
 
-        temporary_password = secrets.token_urlsafe(12)
         username = self.generate_username(
             data['first_name'],
             data['last_name']
@@ -131,10 +154,10 @@ class RegisterUserView(APIView):
 
                 user = User.objects.create_user(
                     username=username,
-                    email=data['email'],
+                    email=data.get('email', ''),
                     first_name=data['first_name'],
                     last_name=data['last_name'],
-                    password=temporary_password,
+                    password=data['password'],
                     is_active=False
                 )
 
@@ -147,72 +170,24 @@ class RegisterUserView(APIView):
                     programme=data.get('programme'),
                     year_of_study=data.get('year_of_study'),
                     academic_status=data['academic_status'],
-                    must_change_password=True
+                    must_change_password=False
                 )
 
-                subject = 'Your HoSumark Account Details'
-
-                message = f"""
-Hello {data['first_name']},
-
-Your HoSumark account has been created successfully.
-
-Your login details are:
-
-Username: {username}
-Temporary Password: {temporary_password}
-
-Please sign in using the HoSumark login page.
-
-You will be required to change your temporary password
-immediately after your first login.
-
-Please keep these login details confidential.
-
-Regards,
-HoSumark Administration
-"""
-
-                try:
-                    email_sent = send_mail(
-                        subject=subject,
-                        message=message,
-                        from_email=None,
-                        recipient_list=[data['email']],
-                        fail_silently=False
-                    )
-                except Exception as exc:
-                    logger.exception(
-                        'HoSumark account email delivery failed.'
-                    )
-                    raise EmailDeliveryUnavailable() from exc
-
-                if email_sent != 1:
-                    raise EmailDeliveryUnavailable()
-
-                user.is_active = True
-                user.save(update_fields=['is_active'])
-
-        except APIException:
-            raise
-
-        except Exception:
+        except IntegrityError as exc:
             logger.exception(
                 'HoSumark account registration failed.'
             )
-            raise APIException(
-                'Account registration failed. Please check '
-                'the email configuration and try again.'
-            )
+            raise RegistrationConflict() from exc
 
         return Response({
             'message': (
-                f'{data["role"].capitalize()} account created successfully. '
-                'Initial login details have been emailed.'
+                f'{data["role"].capitalize()} registration submitted. '
+                'An administrator must approve your account before you can sign in.'
             ),
             'username': username,
             'role': data['role'],
-            'must_change_password': True
+            'is_approved': False,
+            'must_change_password': False
         }, status=status.HTTP_201_CREATED)
 
 
@@ -222,6 +197,23 @@ class LoginView(ObtainAuthToken):
     throttle_scope = 'login'
 
     def post(self, request, *args, **kwargs):
+        username = request.data.get('username')
+        password = request.data.get('password')
+        if username and password:
+            pending_user = User.objects.filter(
+                username=username,
+                is_active=False
+            ).first()
+            if pending_user and pending_user.check_password(password):
+                return Response(
+                    {
+                        'detail': (
+                            'Your account is awaiting administrator approval.'
+                        )
+                    },
+                    status=status.HTTP_403_FORBIDDEN
+                )
+
         serializer = self.serializer_class(
             data=request.data,
             context={'request': request}

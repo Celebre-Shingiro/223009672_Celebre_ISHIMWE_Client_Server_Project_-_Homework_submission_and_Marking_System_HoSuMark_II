@@ -55,7 +55,7 @@
                 <section id="loginSection" class="form-section">
                     <div class="form-heading">
                         <h2>Sign in</h2>
-                        <p>Use the username and password from your institution.</p>
+                        <p>Sign in with the username you received when registering.</p>
                     </div>
 
                     <form id="loginForm">
@@ -84,6 +84,96 @@
                     <p class="security-note">
                         Forgot your password? Ask your administrator to reset it.
                     </p>
+                    <button type="button" class="secondary-button register-toggle"
+                            id="showRegisterButton">Register as a student or lecturer</button>
+                </section>
+
+                <!-- Self-registration: accounts are held until an administrator approves them. -->
+                <section id="registerSection" class="form-section hidden">
+                    <div class="form-heading">
+                        <h2>Create an account</h2>
+                        <p>Register as a student or lecturer. You can sign in after an administrator approves your account.</p>
+                    </div>
+
+                    <form id="registerForm">
+                        <div class="form-group">
+                            <label for="registerRole">Account type</label>
+                            <select id="registerRole" name="role" required>
+                                <option value="student">Student</option>
+                                <option value="lecturer">Lecturer</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registerFirstName">First name</label>
+                            <input type="text" id="registerFirstName" name="first_name"
+                                   maxlength="150" autocomplete="given-name" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registerLastName">Last name</label>
+                            <input type="text" id="registerLastName" name="last_name"
+                                   maxlength="150" autocomplete="family-name" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registerStudentId">Student ID</label>
+                            <input type="text" id="registerStudentId" name="student_id"
+                                   maxlength="30" required>
+                        </div>
+
+                        <div class="form-group hidden" id="registerStaffIdGroup">
+                            <label for="registerStaffId">Staff ID</label>
+                            <input type="text" id="registerStaffId" name="staff_id"
+                                   maxlength="30">
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registerDepartment">Department</label>
+                            <select id="registerDepartment" name="department" required>
+                                <option value="">Loading departments...</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group" id="registerProgrammeGroup">
+                            <label for="registerProgramme">Programme</label>
+                            <select id="registerProgramme" name="programme" required disabled>
+                                <option value="">Choose a department first</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group" id="registerYearGroup">
+                            <label for="registerYear">Year of study</label>
+                            <select id="registerYear" name="year_of_study" required>
+                                <option value="">Select year</option>
+                                <option value="1">Year 1</option>
+                                <option value="2">Year 2</option>
+                                <option value="3">Year 3</option>
+                                <option value="4">Year 4</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registerPassword">Password</label>
+                            <input type="password" id="registerPassword" name="password"
+                                   autocomplete="new-password" minlength="8" required>
+                            <small>Use at least 8 characters and avoid common passwords.</small>
+                        </div>
+
+                        <div class="form-group">
+                            <label for="registerConfirmPassword">Confirm password</label>
+                            <input type="password" id="registerConfirmPassword"
+                                   name="confirm_password" autocomplete="new-password"
+                                   minlength="8" required>
+                        </div>
+
+                        <button type="submit" class="primary-button" id="registerButton">
+                            Create account
+                        </button>
+                    </form>
+
+                    <button type="button" class="text-button register-toggle"
+                            id="showLoginButton">Back to sign in</button>
                 </section>
 
                 <!-- First sign-in: replace the temporary password -->

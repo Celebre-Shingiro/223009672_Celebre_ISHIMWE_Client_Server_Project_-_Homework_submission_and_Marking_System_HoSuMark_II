@@ -548,6 +548,11 @@ td.empty-state { padding: 28px 0; }
     color: var(--ivory);
 }
 
+.status-badge.pending {
+    border-color: var(--burgundy);
+    color: var(--burgundy);
+}
+
 .due { font-weight: 700; white-space: nowrap; }
 .due.soon { color: var(--burgundy); }
 .due.late { color: var(--muted); font-weight: 400; }
@@ -975,6 +980,7 @@ small { color: var(--muted); }
 .form-heading p { margin-top: 6px; color: var(--muted); }
 
 .form-section form .primary-button { width: 100%; margin-top: 6px; padding: 12px 18px; }
+.register-toggle { width: 100%; margin-top: 14px; }
 
 .password-wrapper { position: relative; }
 .password-wrapper input { padding-right: 72px; }

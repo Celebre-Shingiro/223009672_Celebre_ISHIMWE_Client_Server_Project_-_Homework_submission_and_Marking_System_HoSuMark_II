@@ -9,7 +9,7 @@ Built with HTML, CSS and JavaScript (frontend), Django REST Framework (API) and 
 ## What each role can do
 
 **Administrator**
-- Registers students and lecturers; each person is emailed a temporary password.
+- Approves student and lecturer registrations before they can sign in.
 - Manages departments, programmes, academic years, courses and enrolments.
 - Suspends, reactivates or graduates accounts, withdraws enrolments, and removes records that nothing depends on.
 
@@ -24,7 +24,8 @@ Built with HTML, CSS and JavaScript (frontend), Django REST Framework (API) and 
 - Reads marks and feedback on "returned papers".
 
 **Everyone**
-- Token login, a forced password change on first sign-in, and a change-password form that asks for the current password.
+- Students and lecturers register with a password they choose; administrator approval is required before sign-in.
+- Token login and a change-password form that asks for the current password.
 - PDFs live in a private Supabase bucket and open through links that expire after 5 minutes.
 
 ---
@@ -58,7 +59,7 @@ Homework_Management_System/
 
 ## Getting started
 
-Requirements: Python 3.12 or newer, a Supabase project, an SMTP email account, and VS Code with the Live Server extension (or any static server on port 5500).
+Requirements: Python 3.12 or newer, a Supabase project, and VS Code with the Live Server extension (or any static server on port 5500). SMTP/email configuration is not required.
 
 ### 1. Supabase
 1. Create a project and copy the connection string, project URL and service role key (Project Settings > API).
@@ -91,12 +92,12 @@ Open the `frontend` folder in VS Code, right-click `index.html` and choose **Ope
 If the backend is not at `http://127.0.0.1:8000`, change the one line in `frontend/js/config.js`.
 
 ### 4. First-time setup order
-Sign in as the administrator and create, in this order:
+Sign in as the administrator and create the academic structure before users register:
 1. Departments
 2. Programmes
 3. An academic year (mark it as current)
-4. Lecturers, then courses (each course needs a lecturer)
-5. Students, then enrolments
+4. Approve lecturer registrations, then create courses (each course needs an approved lecturer)
+5. Approve student registrations, then create their course enrolments
 
 A student can only be enrolled in a course for their own year of study.
 
@@ -115,15 +116,16 @@ The tests use a throw-away in-memory SQLite database, so your Supabase data is n
 
 ## API overview
 
-All endpoints are under `/api/` and use `Authorization: Token <token>`.
+All endpoints are under `/api/`. Protected endpoints use `Authorization: Token <token>`; registration and academic structure reads are public.
 
 | Area | Endpoint | Notes |
 |------|----------|-------|
 | Auth | `POST auth/login/` | Rate limited; returns token, role, `must_change_password` |
 | Auth | `POST auth/logout/`, `POST auth/change-password/` | Later changes need `current_password` |
-| Auth | `POST auth/register/` | Administrator only; emails a temporary password |
-| Users | `profiles/` | Admin: all profiles. Others: their own |
-| Academics | `departments/`, `programmes/`, `academic-years/`, `course-enrolments/` | Administrator writes |
+| Auth | `POST auth/register/` | Public student/lecturer registration; applicant chooses a password and waits for approval |
+| Users | `profiles/` | Admin: all profiles; `profiles/{id}/approve/` approves a pending account. Others: their own |
+| Academics | `departments/`, `programmes/` | Public read; administrator writes. Programmes accept `?department={id}` |
+| Academics | `academic-years/`, `course-enrolments/` | Administrator writes |
 | Courses | `courses/` | Administrator writes; lecturers read their own |
 | Assignments | `assignments/` | Lecturers write; students read |
 | Assignments | `assignments/{id}/upload-pdf/`, `download-pdf/`, `delete-pdf/`, `archive/` | PDF handling and archiving |
@@ -153,5 +155,8 @@ Fonts are Bricolage Grotesque and Atkinson Hyperlegible, loaded from Google Font
 ## Before deploying
 
 - Set `DEBUG=False`, a unique `SECRET_KEY`, and your real `ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` in `.env`.
+- Set `frontend/js/config.js` to the deployed Django backend. Use the API root such as `https://your-service.onrender.com/api`; the client also accepts the server root without `/api` and normalizes trailing slashes.
+- Create departments and programmes before opening public registration; applicants can only choose records already present in the database.
+- Review pending registrations in the administrator dashboard and use **Approve account**. Until approved, the account cannot sign in or access assignments.
 - Serve everything over HTTPS.
 - Never commit `.env`. The Supabase service role key must stay on the server.

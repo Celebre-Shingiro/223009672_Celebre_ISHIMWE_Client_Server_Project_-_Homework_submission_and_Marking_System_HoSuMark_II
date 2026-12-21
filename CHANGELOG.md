@@ -7,15 +7,16 @@
 3. **Scores are validated.** Assignments have a `max_score`; a mark must be between 0 and that maximum. The maximum cannot be lowered below an existing score.
 4. **Archived assignments are closed.** Students can no longer submit to, replace or remove work on them.
 5. **Marks cannot be deleted.** Corrections are updates, and each one saves the previous score and feedback in `MarkHistory`.
-6. **Password changes need the current password** (except the first sign-in with a temporary password).
+6. **Password changes need the current password** (except the first sign-in for older accounts with a temporary password).
 
 ## Also changed
 
 - One submission per student per assignment, enforced by the database.
 - Storage paths are no longer sent to the browser; the API reports `has_pdf` instead.
-- Login is rate limited (10 per minute). Deadlines for new assignments must be in the future.
+- Login is rate limited (10 per minute), and public registration is rate limited (30 per hour). Deadlines for new assignments must be in the future.
+- Students and lecturers register with their own password; administrators approve accounts before login. Departments and programmes are publicly readable for registration, while writes remain administrator-only.
 - Settings read `DEBUG`, `SECRET_KEY`, `ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` from `.env`; the Supabase client is created on first use.
-- 43 automated tests.
+- 48 automated tests.
 
 ## Interface
 

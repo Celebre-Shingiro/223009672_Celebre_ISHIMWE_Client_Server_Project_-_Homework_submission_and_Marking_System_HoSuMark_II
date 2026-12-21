@@ -1,12 +1,11 @@
 from django.contrib.auth.models import User
-from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase
 from unittest import mock
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
-from academics.models import Department
+from academics.models import Department, Programme
 from config.factories import PASSWORD, make_user, make_world
 
 
@@ -185,61 +184,139 @@ class LoginTests(TestCase):
 
 
 class AdminRegistrationTests(TestCase):
-    def test_admin_registers_a_student_and_email_is_sent(self):
-        admin = User.objects.create_superuser('boss', 'b@example.com', 'x-Pass-12345')
-        department = Department.objects.create(name='IT', code='IT')
-
-        from academics.models import Programme
-        programme = Programme.objects.create(
-            department=department, name='BIT', code='BIT',
+    def setUp(self):
+        self.admin = User.objects.create_superuser(
+            'boss', 'b@example.com', 'x-Pass-12345'
+        )
+        self.department = Department.objects.create(name='IT', code='IT')
+        self.programme = Programme.objects.create(
+            department=self.department, name='BIT', code='BIT',
         )
 
-        response = client_for(admin).post('/api/auth/register/', {
+    def student_data(self):
+        return {
             'first_name': 'Ada', 'last_name': 'Mukamana',
-            'email': 'ada@example.com', 'role': 'student',
-            'student_id': '223000001', 'department': department.id,
-            'programme': programme.id, 'year_of_study': 4,
+            'role': 'student', 'student_id': '223000001',
+            'department': self.department.id,
+            'programme': self.programme.id, 'year_of_study': 4,
+            'password': 'Distinct-HoSumark-2026!',
+            'confirm_password': 'Distinct-HoSumark-2026!',
+        }
+
+    def test_student_registers_without_email_and_waits_for_admin_approval(self):
+        response = APIClient().post(
+            '/api/auth/register/', self.student_data(), format='json'
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertFalse(response.data['is_approved'])
+        self.assertFalse(response.data['must_change_password'])
+        self.assertIn('username', response.data)
+
+        user = User.objects.get(username=response.data['username'])
+        self.assertFalse(user.is_active)
+        self.assertEqual(user.email, '')
+        self.assertTrue(user.check_password('Distinct-HoSumark-2026!'))
+
+        pending_login = login(user.username, 'Distinct-HoSumark-2026!')
+        self.assertEqual(pending_login.status_code, 403)
+        self.assertIn('awaiting administrator approval', pending_login.data['detail'])
+
+        approved = client_for(self.admin).post(
+            f'/api/profiles/{user.profile.id}/approve/'
+        )
+        self.assertEqual(approved.status_code, 200)
+        user.refresh_from_db()
+        self.assertTrue(user.is_active)
+        self.assertEqual(
+            login(user.username, 'Distinct-HoSumark-2026!').status_code, 200
+        )
+
+    def test_only_administrators_can_approve_accounts(self):
+        response = APIClient().post('/api/auth/register/', self.student_data(), format='json')
+        user = User.objects.get(username=response.data['username'])
+        student = make_user('reviewer', 'student')
+
+        forbidden = client_for(student).post(
+            f'/api/profiles/{user.profile.id}/approve/'
+        )
+
+        self.assertEqual(forbidden.status_code, 403)
+        user.refresh_from_db()
+        self.assertFalse(user.is_active)
+
+    def test_lecturer_can_register_without_student_programme_details(self):
+        response = APIClient().post('/api/auth/register/', {
+            'first_name': 'Lin',
+            'last_name': 'Lecturer',
+            'role': 'lecturer',
+            'staff_id': 'STAFF-001',
+            'department': self.department.id,
+            'password': 'Distinct-HoSumark-2026!',
+            'confirm_password': 'Distinct-HoSumark-2026!',
         }, format='json')
 
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(len(mail.outbox), 1)
-        self.assertTrue(response.data['must_change_password'])
+        user = User.objects.get(username=response.data['username'])
+        self.assertFalse(user.is_active)
+        self.assertEqual(user.profile.role, 'lecturer')
+        self.assertIsNone(user.profile.programme)
+        self.assertIsNone(user.profile.year_of_study)
 
-    def test_students_cannot_register_users(self):
-        student = make_user('student', 'student')
+    def test_django_admin_add_form_uses_a_password_without_email_sending(self):
+        self.client.force_login(self.admin)
 
-        response = client_for(student).post('/api/auth/register/', {}, format='json')
+        response = self.client.get('/admin/auth/user/add/')
 
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'password1')
 
-    @mock.patch('users.views.send_mail', side_effect=Exception('SMTP unavailable'))
-    def test_email_failure_is_a_cors_enabled_service_unavailable_response(self, _send_mail):
-        admin = User.objects.create_superuser(
-            'boss-email', 'boss-email@example.com', 'x-Pass-12345'
+    def test_registration_rejects_programme_from_another_department(self):
+        other_department = Department.objects.create(name='Science', code='SCI')
+        other_programme = Programme.objects.create(
+            department=other_department, name='Physics', code='PHY',
         )
-        department = Department.objects.create(name='IT Email', code='ITE')
+        data = self.student_data()
+        data['programme'] = other_programme.id
 
-        from academics.models import Programme
-        programme = Programme.objects.create(
-            department=department, name='BITE', code='BITE',
+        response = APIClient().post('/api/auth/register/', data, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('programme', response.data)
+
+    def test_registration_requires_matching_passwords(self):
+        data = self.student_data()
+        data['confirm_password'] = 'another password'
+
+        response = APIClient().post('/api/auth/register/', data, format='json')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('confirm_password', response.data)
+
+    def test_department_and_filtered_programme_lists_are_public_read_only(self):
+        second_department = Department.objects.create(
+            name='Science', code='SCI'
+        )
+        Programme.objects.create(
+            department=second_department, name='Physics', code='PHY',
         )
 
-        api = client_for(admin)
-        response = api.post('/api/auth/register/', {
-            'first_name': 'Ada', 'last_name': 'Mukamana',
-            'email': 'ada-email@example.com', 'role': 'student',
-            'student_id': '223000002', 'department': department.id,
-            'programme': programme.id, 'year_of_study': 4,
-        }, format='json', HTTP_ORIGIN='https://hosemark-project.vercel.app')
+        client = APIClient()
+        departments = client.get('/api/departments/')
+        programmes = client.get(
+            f'/api/programmes/?department={self.department.id}'
+        )
+        create_department = client.post(
+            '/api/departments/', {'name': 'Arts', 'code': 'ART'},
+            format='json',
+        )
 
-        self.assertEqual(response.status_code, 503)
+        self.assertEqual(departments.status_code, 200)
+        self.assertEqual(programmes.status_code, 200)
         self.assertEqual(
-            response['Access-Control-Allow-Origin'],
-            'https://hosemark-project.vercel.app',
+            [item['name'] for item in programmes.data], ['BIT']
         )
-        self.assertFalse(
-            User.objects.filter(email='ada-email@example.com').exists()
-        )
+        self.assertEqual(create_department.status_code, 401)
 
 
 from contextlib import contextmanager

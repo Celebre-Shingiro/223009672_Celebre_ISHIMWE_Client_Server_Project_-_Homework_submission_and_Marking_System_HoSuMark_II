@@ -5,8 +5,14 @@
 (function () {
     "use strict";
 
-    const config = window.HOSUMARK_CONFIG || {
-        apiBase: "http://127.0.0.1:8000/api"
+    const configuredApiBase = window.HOSUMARK_CONFIG?.apiBase ||
+        "http://127.0.0.1:8000/api";
+    const trimmedApiBase = String(configuredApiBase).replace(/\/+$/, "");
+    const config = {
+        ...(window.HOSUMARK_CONFIG || {}),
+        apiBase: /\/api$/i.test(trimmedApiBase)
+            ? trimmedApiBase
+            : `${trimmedApiBase}/api`
     };
 
     const KEYS = {
@@ -211,7 +217,7 @@
             });
         } catch {
             throw new Error(
-                "Cannot reach the server. Check that the backend is running."
+                `Could not connect to ${config.apiBase}. Check the backend address and its CORS settings.`
             );
         }
 

@@ -12,6 +12,10 @@ class ProfileSerializer(serializers.ModelSerializer):
     first_name = serializers.CharField(source='user.first_name', read_only=True)
     last_name = serializers.CharField(source='user.last_name', read_only=True)
     email = serializers.EmailField(source='user.email', read_only=True)
+    is_approved = serializers.BooleanField(
+        source='user.is_active',
+        read_only=True
+    )
 
     department_name = serializers.CharField(
         source='department.name',
@@ -34,6 +38,7 @@ class ProfileSerializer(serializers.ModelSerializer):
             'first_name',
             'last_name',
             'email',
+            'is_approved',
             'role',
             'student_id',
             'staff_id',
@@ -122,8 +127,21 @@ class UserRegistrationSerializer(serializers.Serializer):
 
     first_name = serializers.CharField(max_length=150)
     last_name = serializers.CharField(max_length=150)
-    email = serializers.EmailField()
+    email = serializers.EmailField(
+        required=False,
+        allow_blank=True
+    )
     role = serializers.ChoiceField(choices=ROLE_CHOICES)
+    password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+        style={'input_type': 'password'}
+    )
+    confirm_password = serializers.CharField(
+        write_only=True,
+        trim_whitespace=False,
+        style={'input_type': 'password'}
+    )
 
     student_id = serializers.CharField(
         max_length=30,
@@ -159,7 +177,7 @@ class UserRegistrationSerializer(serializers.Serializer):
     )
 
     def validate_email(self, value):
-        if User.objects.filter(email__iexact=value).exists():
+        if value and User.objects.filter(email__iexact=value).exists():
             raise serializers.ValidationError(
                 'An account with this email address already exists.'
             )
@@ -180,6 +198,18 @@ class UserRegistrationSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
+        if attrs['password'] != attrs['confirm_password']:
+            raise serializers.ValidationError({
+                'confirm_password': 'The passwords do not match.'
+            })
+
+        password_user = User(
+            first_name=attrs['first_name'],
+            last_name=attrs['last_name'],
+            email=attrs.get('email', ''),
+        )
+        validate_password(attrs['password'], user=password_user)
+
         role = attrs['role']
         department = attrs['department']
         programme = attrs.get('programme')

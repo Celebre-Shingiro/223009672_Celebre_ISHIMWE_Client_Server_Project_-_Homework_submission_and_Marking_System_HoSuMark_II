@@ -1,5 +1,10 @@
 
-const API_BASE = window.HOSUMARK_CONFIG.apiBase;
+const configuredApiBase = window.HOSUMARK_CONFIG?.apiBase ||
+    "http://127.0.0.1:8000/api";
+const trimmedApiBase = String(configuredApiBase).replace(/\/+$/, "");
+const API_BASE = /\/api$/i.test(trimmedApiBase)
+    ? trimmedApiBase
+    : `${trimmedApiBase}/api`;
 
 const token = sessionStorage.getItem("hosumark_token");
 const currentRole = sessionStorage.getItem("hosumark_role");
@@ -399,8 +404,10 @@ function openAddModal(type) {
         fields = `
             ${createField("First Name", "first_name")}
             ${createField("Last Name", "last_name")}
-            ${createField("Email Address", "email", "email")}
+            ${createField("Email Address (optional)", "email", "email", "", false)}
             ${createField("Student ID", "student_id")}
+            ${createField("Password", "password", "password")}
+            ${createField("Confirm Password", "confirm_password", "password")}
             ${createField("Department", "department", "select", departmentOptions)}
             ${createField("Programme", "programme", "select", programmeOptions)}
             ${createField(
@@ -441,8 +448,10 @@ function openAddModal(type) {
         fields = `
             ${createField("First Name", "first_name")}
             ${createField("Last Name", "last_name")}
-            ${createField("Email Address", "email", "email")}
+            ${createField("Email Address (optional)", "email", "email", "", false)}
             ${createField("Staff ID", "staff_id")}
+            ${createField("Password", "password", "password")}
+            ${createField("Confirm Password", "confirm_password", "password")}
             ${createField("Department", "department", "select", departmentOptions)}
             ${createField(
                 "Academic Status",
@@ -579,6 +588,26 @@ function openAddModal(type) {
 
     modalFormFields.innerHTML = fields;
 
+    if (type === "students") {
+        const departmentSelect = document.getElementById("department");
+        const programmeSelect = document.getElementById("programme");
+
+        function updateProgrammeOptions() {
+            const availableProgrammes = programmes.filter(programme =>
+                String(programme.department) === departmentSelect.value
+            );
+            programmeSelect.innerHTML = createOptions(
+                availableProgrammes,
+                "id",
+                item => item.name
+            );
+            programmeSelect.disabled = availableProgrammes.length === 0;
+        }
+
+        departmentSelect.addEventListener("change", updateProgrammeOptions);
+        updateProgrammeOptions();
+    }
+
     openModal(title, description);
 }
 
@@ -640,11 +669,11 @@ adminForm?.addEventListener("submit", async event => {
     const endpoints = {
         students: {
             url: "/auth/register/",
-            message: "Student account created successfully. Login details have been sent to the student's email address."
+            message: "Student registration submitted. The account is pending administrator approval."
         },
         lecturers: {
             url: "/auth/register/",
-            message: "Lecturer account created successfully. Login details have been sent to the lecturer's email address."
+            message: "Lecturer registration submitted. The account is pending administrator approval."
         },
         departments: {
             url: "/departments/",
@@ -681,6 +710,14 @@ adminForm?.addEventListener("submit", async event => {
 
     if (activeFormType === "lecturers") {
         data.role = "lecturer";
+    }
+
+    if (activeFormType === "students" || activeFormType === "lecturers") {
+        if (data.password !== data.confirm_password) {
+            showToast("Passwords do not match.", "error");
+            return;
+        }
+        delete data.confirm_password;
     }
 
     saveModalButton.disabled = true;
@@ -749,6 +786,7 @@ function loadStudents() {
                 <span class="status-badge ${escapeHTML(student.academic_status)}">
                     ${escapeHTML(student.academic_status)}
                 </span>
+                ${student.is_approved ? "" : '<span class="status-badge pending">Approval pending</span>'}
             </td>
             <td>${rowActions('profiles', student, getFullName(student))}</td>
         </tr>
@@ -785,7 +823,7 @@ function loadLecturers() {
 
     if (!lecturers.length) {
         tableBody.innerHTML = `
-            <tr><td colspan="5" class="empty-state">No lecturers found.</td></tr>
+            <tr><td colspan="6" class="empty-state">No lecturers found.</td></tr>
         `;
         return;
     }
@@ -796,6 +834,11 @@ function loadLecturers() {
             <td>${escapeHTML(lecturer.staff_id || "—")}</td>
             <td>${escapeHTML(lecturer.email || "—")}</td>
             <td>${escapeHTML(lecturer.department_name || getDepartmentName(lecturer.department))}</td>
+            <td>
+                <span class="status-badge ${lecturer.is_approved ? "active" : "pending"}">
+                    ${lecturer.is_approved ? "Approved" : "Approval pending"}
+                </span>
+            </td>
             <td>${rowActions('profiles', lecturer, getFullName(lecturer))}</td>
         </tr>
     `).join("");
@@ -934,7 +977,10 @@ function filterEnrolments() {
     document.querySelectorAll("#enrolmentsTableBody tr").forEach(row => {
         const matchesSearch = row.textContent.toLowerCase().includes(search);
         const badge = row.querySelector(".status-badge");
-        const matchesStatus = !status || badge?.textContent.trim() === status;
+        const matchesStatus = !status ||
+            (status === "pending"
+                ? Boolean(row.querySelector(".status-badge.pending"))
+                : badge?.textContent.trim() === status);
 
         row.style.display = matchesSearch && matchesStatus ? "" : "none";
     });
@@ -1057,7 +1103,9 @@ function rowActions(kind, record, label) {
                  data-admin-action="${action}" data-value="${value}" ${attributes}>${text}</button>`;
 
     if (kind === "profiles") {
-        if (record.academic_status === "active") {
+        if (!record.is_approved) {
+            buttons.push(button("approve", "Approve account"));
+        } else if (record.academic_status === "active") {
             buttons.push(button("status", "Suspend", true, "suspended"));
 
             if (record.role === "student") {
@@ -1093,9 +1141,24 @@ document.addEventListener("click", async event => {
     if (!button) return;
 
     const { adminAction: action, kind, id, label, value } = button.dataset;
-    const endpoint = `/${kind}/${id}/`;
+    const endpoint = action === "approve"
+        ? `/profiles/${id}/approve/`
+        : `/${kind}/${id}/`;
 
     try {
+        if (action === "approve") {
+            const sure = await HoSumark.confirm({
+                title: "Approve this account?",
+                message: `${label} will be able to sign in and use HoSumark.`,
+                confirmLabel: "Approve"
+            });
+            if (!sure) return;
+
+            button.disabled = true;
+            await apiRequest(endpoint, { method: "POST" });
+            showToast(`${label}'s account is approved.`);
+        }
+
         if (action === "status") {
             if (value !== "active") {
                 const sure = await HoSumark.confirm({
