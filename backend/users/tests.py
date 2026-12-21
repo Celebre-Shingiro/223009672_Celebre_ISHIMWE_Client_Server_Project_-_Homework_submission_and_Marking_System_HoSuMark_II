@@ -2,6 +2,7 @@ from django.contrib.auth.models import User
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase
+from unittest import mock
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
@@ -211,9 +212,37 @@ class AdminRegistrationTests(TestCase):
 
         self.assertEqual(response.status_code, 403)
 
+    @mock.patch('users.views.send_mail', side_effect=Exception('SMTP unavailable'))
+    def test_email_failure_is_a_cors_enabled_service_unavailable_response(self, _send_mail):
+        admin = User.objects.create_superuser(
+            'boss-email', 'boss-email@example.com', 'x-Pass-12345'
+        )
+        department = Department.objects.create(name='IT Email', code='ITE')
+
+        from academics.models import Programme
+        programme = Programme.objects.create(
+            department=department, name='BITE', code='BITE',
+        )
+
+        api = client_for(admin)
+        response = api.post('/api/auth/register/', {
+            'first_name': 'Ada', 'last_name': 'Mukamana',
+            'email': 'ada-email@example.com', 'role': 'student',
+            'student_id': '223000002', 'department': department.id,
+            'programme': programme.id, 'year_of_study': 4,
+        }, format='json', HTTP_ORIGIN='https://hosemark-project.vercel.app')
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(
+            response['Access-Control-Allow-Origin'],
+            'https://hosemark-project.vercel.app',
+        )
+        self.assertFalse(
+            User.objects.filter(email='ada-email@example.com').exists()
+        )
+
 
 from contextlib import contextmanager
-from unittest import mock
 
 
 @contextmanager

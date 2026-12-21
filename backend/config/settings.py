@@ -74,7 +74,10 @@ MIDDLEWARE = [
 # Frontend origins that may call the API (comma separated in .env).
 CORS_ALLOWED_ORIGINS = config(
     'CORS_ALLOWED_ORIGINS',
-    default='http://127.0.0.1:5500,http://localhost:5500',
+    default=(
+        'http://127.0.0.1:5500,http://localhost:5500,'
+        'https://hosemark-project.vercel.app'
+    ),
     cast=Csv(),
 )
 
@@ -140,20 +143,16 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # ---------------------------------------------------------------------------
 # Email (sends new users their temporary password)
 # ---------------------------------------------------------------------------
-MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
-        'OPTIONS': {
-            'host': config('EMAIL_HOST', default='localhost'),
-            'port': config('EMAIL_PORT', default=465, cast=int),
-            'username': config('EMAIL_HOST_USER', default=''),
-            'password': config('EMAIL_HOST_PASSWORD', default=''),
-            'use_tls': False,
-            'use_ssl': True,
-        },
-    },
-}
-
+EMAIL_BACKEND = config(
+    'EMAIL_BACKEND',
+    default='django.core.mail.backends.smtp.EmailBackend',
+)
+EMAIL_HOST = config('EMAIL_HOST', default='localhost')
+EMAIL_PORT = config('EMAIL_PORT', default=465, cast=int)
+EMAIL_HOST_USER = config('EMAIL_HOST_USER', default='')
+EMAIL_HOST_PASSWORD = config('EMAIL_HOST_PASSWORD', default='')
+EMAIL_USE_TLS = config('EMAIL_USE_TLS', default=False, cast=bool)
+EMAIL_USE_SSL = config('EMAIL_USE_SSL', default=True, cast=bool)
 DEFAULT_FROM_EMAIL = config(
     'DEFAULT_FROM_EMAIL',
     default='HoSumark <noreply@localhost>',

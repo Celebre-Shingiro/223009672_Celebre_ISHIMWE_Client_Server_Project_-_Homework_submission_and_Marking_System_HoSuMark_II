@@ -31,6 +31,15 @@ from .serializers import (
 logger = logging.getLogger(__name__)
 
 
+class EmailDeliveryUnavailable(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = (
+        'Account registration could not send the login email. '
+        'Please check the email configuration and try again.'
+    )
+    default_code = 'email_delivery_unavailable'
+
+
 class ProfileViewSet(viewsets.ModelViewSet):
     queryset = Profile.objects.select_related(
         'user', 'department', 'programme'
@@ -164,19 +173,22 @@ Regards,
 HoSumark Administration
 """
 
-                email_sent = send_mail(
-                    subject=subject,
-                    message=message,
-                    from_email=None,
-                    recipient_list=[data['email']],
-                    fail_silently=False
-                )
+                try:
+                    email_sent = send_mail(
+                        subject=subject,
+                        message=message,
+                        from_email=None,
+                        recipient_list=[data['email']],
+                        fail_silently=False
+                    )
+                except Exception as exc:
+                    logger.exception(
+                        'HoSumark account email delivery failed.'
+                    )
+                    raise EmailDeliveryUnavailable() from exc
 
                 if email_sent != 1:
-                    raise APIException(
-                        'The account could not be created because '
-                        'the login email was not delivered.'
-                    )
+                    raise EmailDeliveryUnavailable()
 
                 user.is_active = True
                 user.save(update_fields=['is_active'])
