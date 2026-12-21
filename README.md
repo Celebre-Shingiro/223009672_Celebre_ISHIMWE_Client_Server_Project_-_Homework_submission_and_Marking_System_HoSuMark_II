@@ -5,6 +5,9 @@
 Built with HTML, CSS and JavaScript (frontend), Django REST Framework (API) and Supabase (PostgreSQL database and private file storage).
 
 ---
+**HoSumark system's admin credentials:**
+User name: keba
+password: Shingiro123
 
 ## What each role can do
 
