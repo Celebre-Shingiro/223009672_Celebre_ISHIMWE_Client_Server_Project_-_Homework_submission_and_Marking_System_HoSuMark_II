@@ -13,3 +13,4 @@ dj-database-url==3.1.2
 # Supabase PostgreSQL driver and Supabase Storage client (PDF files)
 psycopg2-binary==2.9.13
 supabase==2.34.3
+gunicorn==27.0.1
